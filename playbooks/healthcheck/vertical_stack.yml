@@ -1,0 +1,130 @@
+# Description: Read-only healthcheck for one site/vertical application
+# stack (app tier services + local HTTP health endpoint, DB companions
+# mysqld + login-path auth + replication threads). Safe to run before or
+# after Vertical Application Stack Restart, Lab Setup, or at any time to
+# confirm steady state. Does not mutate hosts or AAP objects.
+#
+# Distinct from playbooks/preflight/ (environment gates before a demo)
+# and from playbooks/verify.yml (local CasC/mode asserts plus the same
+# host checks). This playbook is the Controller-facing operational check.
+---
+- name: Healthcheck application tier
+  hosts: "{{ target_site }}_{{ target_vertical }}_app"
+  become: true
+  gather_facts: false
+  collections:
+    - ansible.builtin
+  vars_files:
+    # Resolves for standalone CLI runs only; AAP job template extra_vars
+    # carry the equivalent values on the execution node.
+    - ../../vault.yml
+    - ../../group_vars/all/demo_variables.yml
+
+  tasks:
+    - name: Collect service facts on the app host
+      ansible.builtin.service_facts:
+      tags:
+        - healthcheck
+        - app
+
+    - name: Assert nginx and php-fpm are running
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services[item ~ '.service'].state == 'running'
+        fail_msg: "{{ item }} is not running on {{ inventory_hostname }}."
+      loop: "{{ appstack_services }}"
+      tags:
+        - healthcheck
+        - app
+
+    - name: Check the local application health endpoint
+      ansible.builtin.uri:
+        # default(80) inline -- do not set play vars to
+        # "{{ appstack_health_check_port | default(80) }}" (self-referential
+        # Jinja recursion).
+        url: "http://localhost:{{ appstack_health_check_port | default(80) }}{{ appstack_health_check_path }}"
+        status_code: 200
+        timeout: 5
+      changed_when: false
+      tags:
+        - healthcheck
+        - app
+
+- name: Healthcheck database companions
+  hosts: "{{ target_site }}_{{ target_vertical }}_db"
+  become: true
+  gather_facts: false
+  collections:
+    - ansible.builtin
+  vars_files:
+    - ../../vault.yml
+    - ../../group_vars/all/demo_variables.yml
+  vars:
+    db_login_path: >-
+      {{ (appstack_login_path_by_host | default({})).get(
+           inventory_hostname,
+           (inventory_hostname.split('.')[0]) | regex_replace('[0-9]+$', '')
+         ) }}
+    # Resolve the vertical-specific unit (baked into JT extra_vars from
+    # demo_variables.yml). Same expression as db_companion_restart defaults.
+    db_service_name: >-
+      {{ appstack_int_db_service_name
+         if (target_vertical | default('ext') | lower) == 'int'
+         else appstack_ext_db_service_name | default('mysqld') }}
+
+  tasks:
+    - name: Collect service facts on the DB host
+      ansible.builtin.service_facts:
+      tags:
+        - healthcheck
+        - db
+
+    - name: Assert the DB companion service is running
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services[db_service_name ~ '.service'].state == 'running'
+        fail_msg: >-
+          {{ db_service_name }} is not running on {{ inventory_hostname }}.
+      tags:
+        - healthcheck
+        - db
+
+    # Match roles/appstack_login_path: ~/.mylogin.cnf is owned by ADM.
+    - name: Ping MySQL via the configured login path
+      ansible.builtin.command:
+        cmd: "mysqladmin --login-path={{ db_login_path }} ping"
+      become: true
+      become_user: "{{ adm_username }}"
+      become_flags: "-H"
+      register: healthcheck_db_ping
+      changed_when: false
+      failed_when: "'mysqld is alive' not in healthcheck_db_ping.stdout"
+      tags:
+        - healthcheck
+        - db
+
+    - name: Read replication status via the configured login path
+      ansible.builtin.command:
+        cmd: >-
+          mysql --login-path={{ db_login_path }}
+          -e "SHOW REPLICA STATUS\G"
+      become: true
+      become_user: "{{ adm_username }}"
+      become_flags: "-H"
+      register: healthcheck_replica_status
+      changed_when: false
+      tags:
+        - healthcheck
+        - db
+
+    - name: Assert replication threads are running
+      ansible.builtin.assert:
+        that:
+          - "'Replica_IO_Running: Yes' in healthcheck_replica_status.stdout"
+          - "'Replica_SQL_Running: Yes' in healthcheck_replica_status.stdout"
+        fail_msg: >-
+          Replication is not healthy on {{ inventory_hostname }}.
+          Replica_IO_Running/Replica_SQL_Running are not both Yes.
+      tags:
+        - healthcheck
+        - db

@@ -1,0 +1,29 @@
+---
+# Scope boundary (documented deliberately): this node is a Percona Server
+# ASYNC REPLICA talking to the XtraDB Cluster (Galera) masters,
+# not a cluster member itself. Bootstrap-service detection and
+# cluster-quorum validation (mysql@bootstrap.service, wsrep_* status)
+# belong to a sibling artifact's own scenario, which targets the master
+# nodes -- duplicating that logic here would be scope creep for a
+# vertical-stack restart against a single standalone replica.
+#
+# Stopped cleanly BEFORE this DB host's own reboot is triggered (see
+# trigger_reboot.yml), so InnoDB performs a clean shutdown rather than
+# relying on crash recovery after the OS reboot cuts power to a running
+# mysqld -- a real-world best practice, and harmless to the concurrent
+# momento" concurrency requirement below since it only adds a couple of
+# seconds before the reboot is fired (as opposed to, say, waiting for the
+# app host first).
+#
+# This scenario simulates a restart performed after an OS patching
+# activity, so the DB host is genuinely rebooted at the OS level, matching
+# runbook wording for this tier (full OS reboot). This departs from the official Percona documentation on
+# restarting a cluster node, which only requires a service bounce ("shut
+# down MySQL and restart it" --
+# https://docs.percona.com/percona-xtradb-cluster/8.0/restarting-nodes.html)
+# -- see trigger_reboot.yml for why a full reboot is used here instead.
+- name: Stop the DB companion service before rebooting the host
+  ansible.builtin.service:
+    name: "{{ db_service_name }}"
+    state: stopped
+  tags: [db, stop]

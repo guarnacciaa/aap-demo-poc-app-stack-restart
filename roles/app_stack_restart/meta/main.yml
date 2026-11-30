@@ -1,0 +1,16 @@
+---
+galaxy_info:
+  role_name: app_stack_restart
+  description: >-
+    Stops and restarts the nginx + PHP-FPM application tier as part of a
+    vertical stack restart, with a local health check before the host is
+    considered recovered.
+  author: Andrea Guarnaccia
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: EL
+      versions:
+        - "9"
+
+dependencies: []

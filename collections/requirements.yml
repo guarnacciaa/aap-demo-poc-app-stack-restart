@@ -1,0 +1,23 @@
+---
+# Collection dependencies for the Vertical Application Stack Restart PoC.
+# ansible.builtin is assumed and not listed.
+collections:
+  # Configuration as Code for AAP Controller objects.
+  # NOTE: validated content (not certified) -- no certified alternative exists
+  # at this level of Controller CaC coverage.
+  - name: infra.aap_configuration
+
+  # Direct Controller API modules, used only in aap_cleanup.yml and in the
+  # organization-deletion guard (ansible.controller.controller_api lookup).
+  - name: ansible.controller
+
+  # MySQL/MariaDB/Percona Server modules used by roles/db_companion_restart
+  # for status checks that do not rely on environment --login-path files
+  # (see role header comments for which checks use the CLI instead).
+  - name: ansible.mysql
+
+  # firewalld/SELinux helpers and service-state primitives used across the
+  # app and db restart roles.
+  - name: ansible.posix
+
+roles: []

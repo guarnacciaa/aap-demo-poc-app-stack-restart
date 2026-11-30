@@ -1,0 +1,8 @@
+---
+galaxy_info:
+  role_name: appstack_login_path
+  author: Andrea Guarnaccia
+  description: Create MySQL user and mysql_config_editor login-path for ADM automation
+  license: MIT
+  min_ansible_version: "2.14"
+dependencies: []

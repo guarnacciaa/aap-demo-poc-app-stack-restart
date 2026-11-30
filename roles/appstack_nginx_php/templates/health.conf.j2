@@ -1,0 +1,17 @@
+# Managed by Ansible (appstack_nginx_php). Minimal health endpoint for lab.
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    root {{ appstack_web_root }};
+
+    location = {{ appstack_health_check_path }} {
+        access_log off;
+        default_type text/plain;
+        return 200 'OK\n';
+    }
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}

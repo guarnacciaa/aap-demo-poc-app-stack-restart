@@ -1,0 +1,113 @@
+# Description: Restart one vertical application/database stack pair at a
+# time (OS reboot of the app host running nginx + PHP-FPM, together with
+# an OS reboot of its paired Percona Server database host) with no service
+# disruption to the other pairs, per the Vertical Application Stack
+# Restart use case.
+#
+# Scope selection: target_site (pa/pb) and target_vertical (ext/int) are
+# supplied as extra_vars by the job template's survey (see
+# group_vars/all/job_templates.yml). Using them directly in `hosts:` works
+# because extra_vars are resolved before play/host-pattern parsing in
+# ansible-core -- this lets the inventory group shape stay fixed even if
+# environment-specific hostnames change later, per the PoC's
+# explicit inventory requirement.
+#
+# Restart methodology: a full OS reboot on BOTH tiers. This scenario
+# simulates a restart performed after an OS patching activity, so the
+# documented full OS reboot is
+# followed for both the app host and its paired DB host -- not only
+# because no authoritative documentation exists for nginx/PHP-FPM restart
+# semantics, but because a real post-patching restart genuinely reboots
+# the whole host, including the DB tier. This is a deliberate departure
+# from the narrower official Percona documentation on restarting a
+# cluster node, which only requires a mysqld service bounce ("shut down
+# MySQL and restart it" --
+# https://docs.percona.com/percona-xtradb-cluster/8.0/restarting-nodes.html)
+# -- that guidance covers a routine config-change/upgrade restart, not a
+# patching drill. Provisional: provisional; operators
+# may still choose a service-only restart on the DB host instead.
+#
+# Concurrency: both hosts' OS reboots are triggered
+# fire-and-forget back to back (the DB host's mysqld is cleanly stopped
+# immediately beforehand, see roles/db_companion_restart/tasks/
+# stop_mysqld.yml) so the two reboots proceed in the background
+# concurrently, and the playbook only blocks while waiting for each host
+# to come back afterwards.
+#
+# Safety: serial: 1 processes one app/db pair fully (stop db mysqld ->
+# trigger db reboot -> trigger app reboot -> wait+verify db ->
+# wait+verify app) before starting the next pair. any_errors_fatal: true
+# stops the whole run the moment one pair fails validation, rather than
+# continuing to restart further pairs against a stack that is not known
+# to be healthy.
+---
+- name: Restart vertical application stack pairs one at a time
+  hosts: "{{ target_site }}_{{ target_vertical }}_app"
+  become: true
+  gather_facts: true
+  serial: 1
+  any_errors_fatal: true
+
+  collections:
+    - ansible.builtin
+
+  vars_files:
+    # Only resolves when this playbook is run standalone from the CLI
+    # against a local checkout (../ relative to playbooks/demo/). When AAP
+    # launches this as a job template from the Project's Git-synced
+    # checkout, neither file exists there -- the job template's extra_vars
+    # (job_templates.yml) carry the equivalent values instead. Keep this
+    # vars_files entry regardless; removing it would break standalone runs.
+    - ../../vault.yml
+    - ../../group_vars/all/demo_variables.yml
+
+  tasks:
+    # Role names use playbook_dir paths so AAP resolves roles/ without a
+    # committed ansible.cfg (same pattern as other demos with project roles).
+    #
+    # delegate_to is not a valid keyword on include_role itself -- pass it
+    # (and any other task keywords) via apply: so they attach to the role's
+    # tasks. db_companion_host comes from appstack_hosts (CasC host
+    # variables / generated inventory.yml).
+    - name: Stop mysqld on the paired DB host before rebooting it
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../../roles/db_companion_restart"
+        tasks_from: stop_mysqld.yml
+        apply:
+          delegate_to: "{{ db_companion_host }}"
+
+    - name: Trigger an asynchronous reboot of the paired DB host
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../../roles/db_companion_restart"
+        tasks_from: trigger_reboot.yml
+        apply:
+          delegate_to: "{{ db_companion_host }}"
+
+    - name: Trigger an asynchronous reboot of the app host
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../../roles/app_stack_restart"
+        tasks_from: trigger_reboot.yml
+      # Fired immediately after the DB host's reboot trigger above, so
+      # both hosts' reboots proceed concurrently in the background -- see
+      # the header comment above for the full rationale.
+
+    - name: Wait for the paired DB host to come back and verify replication
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../../roles/db_companion_restart"
+        tasks_from: wait_and_verify.yml
+        apply:
+          delegate_to: "{{ db_companion_host }}"
+      # Role default derives login-path from inventory_hostname, which stays
+      # the app host under delegate_to -- resolve from the paired DB FQDN
+      # (optional appstack_login_path_by_host override, else hostname convention).
+      vars:
+        db_login_path: >-
+          {{ (appstack_login_path_by_host | default({})).get(
+               db_companion_host,
+               (db_companion_host.split('.')[0]) | regex_replace('[0-9]+$', '')
+             ) }}
+
+    - name: Wait for the app host to come back and verify it is healthy
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../../roles/app_stack_restart"
+        tasks_from: wait_and_verify.yml

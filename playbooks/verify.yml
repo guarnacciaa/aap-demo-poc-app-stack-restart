@@ -1,0 +1,146 @@
+# Description: Smoke test / idempotency check. Confirms the targeted
+# site/vertical's app and db hosts are in the expected steady state
+# (services running, health check reachable, replication healthy) without
+# changing anything. Safe to run at any time, including right after
+# aap_config.yml or after a vertical_stack_restart.yml run.
+---
+- name: Validate demo variable mode banners
+  hosts: localhost
+  gather_facts: false
+  collections:
+    - ansible.builtin
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all/demo_variables.yml
+  tasks:
+    - name: Assert always-required identity variables are set
+      ansible.builtin.assert:
+        that:
+          - adm_username is defined
+          - adm_username != "CHANGE_ME_ADM_USERNAME"
+          - demo_manage_infrastructure is defined
+          # ADM Machine credential: password (default) or SSH private key.
+          - >-
+            (vault_adm_password is defined and vault_adm_password != 'CHANGE_ME')
+            or (vault_adm_ssh_private_key is defined
+                and (vault_adm_ssh_private_key | string | trim) != ''
+                and ('CHANGE_ME' not in (vault_adm_ssh_private_key | string)))
+        fail_msg: >-
+          Set adm_username and demo_manage_infrastructure in
+          demo_variables.yml, and vault_adm_password (default) or
+          vault_adm_ssh_private_key in vault.yml, before verification.
+
+    - name: Assert lab/dev secrets when managing infrastructure
+      ansible.builtin.assert:
+        that:
+          - appstack_db_root_password is defined
+          - appstack_db_root_password != "CHANGE_ME"
+        fail_msg: >-
+          Lab/dev mode requires appstack DB vault secrets. Set
+          demo_manage_infrastructure to false for customer/PoC mode.
+      when: demo_manage_infrastructure | default(true) | bool
+
+    - name: Assert appstack_hosts map is present
+      ansible.builtin.assert:
+        that:
+          - appstack_hosts is defined
+          - appstack_hosts is mapping
+          - appstack_hosts.pa.ext.app is defined
+          - appstack_hosts.pa.ext.db is defined
+        fail_msg: >-
+          Define appstack_hosts in demo_variables.yml before verification.
+
+    - name: Assert lab pa.ext host FQDNs are set
+      ansible.builtin.assert:
+        that:
+          - not (appstack_hosts.pa.ext.app[0].hostname | string).startswith('CHANGE_ME')
+          - not (appstack_hosts.pa.ext.app[1].hostname | string).startswith('CHANGE_ME')
+          - not (appstack_hosts.pa.ext.db[0] | string).startswith('CHANGE_ME')
+          - not (appstack_hosts.pa.ext.db[1] | string).startswith('CHANGE_ME')
+        fail_msg: >-
+          Lab/dev mode requires real FQDNs under appstack_hosts.pa.ext.
+      when: demo_manage_infrastructure | default(true) | bool
+
+- name: Verify application tier steady state
+  hosts: "{{ target_site }}_{{ target_vertical }}_app"
+  become: true
+  gather_facts: false
+  collections:
+    - ansible.builtin
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all/demo_variables.yml
+
+  tasks:
+    - name: Check application services are active
+      ansible.builtin.service_facts:
+      register: appstack_services_facts
+
+    - name: Assert nginx and php-fpm are running
+      ansible.builtin.assert:
+        that:
+          - appstack_services_facts.ansible_facts.services[item ~ '.service'].state == 'running'
+        fail_msg: "{{ item }} is not running on {{ inventory_hostname }}."
+      loop: "{{ appstack_services }}"
+
+    - name: Check the local application health endpoint
+      ansible.builtin.uri:
+        # default(80) inline -- avoid play-level
+        # appstack_health_check_port: "{{ appstack_health_check_port | default(80) }}"
+        # which recurses forever when the name shadows itself.
+        url: "http://localhost:{{ appstack_health_check_port | default(80) }}{{ appstack_health_check_path }}"
+        status_code: 200
+        timeout: 5
+      changed_when: false
+
+- name: Verify database companion steady state
+  hosts: "{{ target_site }}_{{ target_vertical }}_db"
+  become: true
+  gather_facts: false
+  collections:
+    - ansible.builtin
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all/demo_variables.yml
+  vars:
+    db_login_path: >-
+      {{ (appstack_login_path_by_host | default({})).get(
+           inventory_hostname,
+           (inventory_hostname.split('.')[0]) | regex_replace('[0-9]+$', '')
+         ) }}
+    db_service_name: >-
+      {{ appstack_int_db_service_name
+         if (target_vertical | default('ext') | lower) == 'int'
+         else appstack_ext_db_service_name | default('mysqld') }}
+
+  tasks:
+    - name: Check the DB companion service is running
+      ansible.builtin.service_facts:
+      register: db_services_facts
+
+    - name: Assert the DB companion service is running
+      ansible.builtin.assert:
+        that:
+          - db_services_facts.ansible_facts.services[db_service_name ~ '.service'].state == 'running'
+        fail_msg: "{{ db_service_name }} is not running on {{ inventory_hostname }}."
+
+    - name: Check replication status via the configured login path
+      # SHOW REPLICA STATUS is the MySQL 8.0.22+ documented terminology --
+      # see roles/db_companion_restart/tasks/verify_replication.yml for the
+      # citation. become_user ADM + -H so mysql reads ADM ~/.mylogin.cnf.
+      ansible.builtin.command:
+        cmd: >-
+          mysql --login-path={{ db_login_path }}
+          -e "SHOW REPLICA STATUS\G"
+      become: true
+      become_user: "{{ adm_username }}"
+      become_flags: "-H"
+      register: db_replica_status
+      changed_when: false
+
+    - name: Assert replication threads are running
+      ansible.builtin.assert:
+        that:
+          - "'Replica_IO_Running: Yes' in db_replica_status.stdout"
+          - "'Replica_SQL_Running: Yes' in db_replica_status.stdout"
+        fail_msg: "Replication is not healthy on {{ inventory_hostname }}."

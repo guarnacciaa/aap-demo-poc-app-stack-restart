@@ -1,0 +1,37 @@
+# Description: Lab teardown -- close firewall ports opened by setup.
+---
+- name: Confirm host-prep teardown
+  hosts: localhost
+  gather_facts: false
+  collections:
+    - ansible.builtin
+  tasks:
+    - name: Require demo_teardown_confirm=true
+      ansible.builtin.assert:
+        that:
+          - demo_teardown_confirm | default(false) | bool
+        fail_msg: Pass -e demo_teardown_confirm=true to revert host prep.
+      tags:
+        - always
+
+- name: Revert host preparation changes
+  hosts: "{{ target_site }}_{{ target_vertical }}_app:{{ target_site }}_{{ target_vertical }}_db"
+  become: true
+  gather_facts: false
+  collections:
+    - ansible.builtin
+    - ansible.posix
+  vars_files:
+    - ../../vault.yml
+    - ../../group_vars/all/demo_variables.yml
+  tasks:
+    - name: Close lab firewall ports
+      ansible.posix.firewalld:
+        port: "{{ item }}"
+        permanent: true
+        immediate: true
+        state: disabled
+      loop: "{{ appstack_firewall_ports }}"
+      failed_when: false
+      tags:
+        - teardown

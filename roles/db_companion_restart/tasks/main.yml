@@ -1,0 +1,16 @@
+---
+# Standalone convenience entry point: stop mysqld, reboot this DB host,
+# and verify it, sequentially, with no app-host coordination. Not used by
+# playbooks/demo/vertical_stack_restart.yml, which instead calls
+# stop_mysqld.yml, trigger_reboot.yml, and wait_and_verify.yml directly so
+# this host's reboot can be interleaved with its paired app host's reboot
+# and the two can run concurrently. Useful for CLI debugging of a single
+# DB host in isolation.
+- name: Stop mysqld before rebooting
+  ansible.builtin.import_tasks: stop_mysqld.yml
+
+- name: Trigger and wait out this host's own reboot
+  ansible.builtin.import_tasks: trigger_reboot.yml
+
+- name: Wait for the host and verify replication
+  ansible.builtin.import_tasks: wait_and_verify.yml

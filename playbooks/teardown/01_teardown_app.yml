@@ -1,0 +1,55 @@
+# Description: Lab teardown -- remove nginx/PHP-FPM packages and lab vhost.
+---
+- name: Confirm app teardown
+  hosts: localhost
+  gather_facts: false
+  collections:
+    - ansible.builtin
+  tasks:
+    - name: Require demo_teardown_confirm=true
+      ansible.builtin.assert:
+        that:
+          - demo_teardown_confirm | default(false) | bool
+        fail_msg: Pass -e demo_teardown_confirm=true to remove the app stack.
+      tags:
+        - always
+
+- name: Remove nginx and PHP-FPM from app hosts
+  hosts: "{{ target_site }}_{{ target_vertical }}_app"
+  become: true
+  gather_facts: false
+  collections:
+    - ansible.builtin
+  vars_files:
+    - ../../vault.yml
+    - ../../group_vars/all/demo_variables.yml
+  tasks:
+    - name: Stop app services
+      ansible.builtin.service:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop:
+        - nginx
+        - php-fpm
+      failed_when: false
+      tags:
+        - teardown
+
+    - name: Remove lab nginx config
+      ansible.builtin.file:
+        path: /etc/nginx/conf.d/lab-health.conf
+        state: absent
+      tags:
+        - teardown
+
+    - name: Remove nginx and PHP packages
+      ansible.builtin.dnf:
+        name:
+          - nginx
+          - php-fpm
+          - php-cli
+          - php-mysqlnd
+        state: absent
+      tags:
+        - teardown

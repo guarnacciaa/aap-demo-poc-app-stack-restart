@@ -1,0 +1,51 @@
+---
+# mysql/mysqladmin --login-path value for this host. Optional overrides
+# live in appstack_login_path_by_host (demo_variables.yml); otherwise short
+# hostname with trailing digits stripped (e.g. "pa-ext-db1.example.com"
+# -> "pa-ext-db"). No AAP-managed DB credential is needed: the login-path
+# file (~/.mylogin.cnf from mysql_config_editor) is assumed already
+# present for the account automation connects as.
+#
+# When this role is included with apply.delegate_to from an app host
+# (vertical_stack_restart.yml), inventory_hostname stays the app host --
+# that playbook must override db_login_path from db_companion_host (and
+# the same by-host map).
+appstack_login_path_by_host: {}
+db_login_path: >-
+  {{ (appstack_login_path_by_host | default({})).get(
+       inventory_hostname,
+       (inventory_hostname.split('.')[0]) | regex_replace('[0-9]+$', '')
+     ) }}
+
+# OS account that owns ~/.mylogin.cnf (written by appstack_login_path).
+# Required by verify_replication.yml become_user; bake into JT extra_vars
+# when this role runs under AAP (demo_variables.yml is gitignored).
+# adm_username: set via play/extra_vars (no role default -- fail closed)
+
+# systemd unit for Percona Server on DB companions (omit ".service").
+# Per-vertical overrides live in demo_variables.yml; both are baked into
+# JT extra_vars and this expression picks the one matching the survey's
+# target_vertical. Defaults match stock Percona Server 8.0 on RHEL.
+appstack_int_db_service_name: mysqld
+appstack_ext_db_service_name: mysqld
+db_service_name: >-
+  {{ appstack_int_db_service_name
+     if (target_vertical | default('ext') | lower) == 'int'
+     else appstack_ext_db_service_name }}
+
+# Retries/delay for the post-reboot DB-service ping and the
+# replication check (Percona Server can take a few seconds to finish
+# initializing before it accepts connections and catches up).
+db_check_retries: 10
+db_check_delay: 5
+
+# Delay before polling for the DB host to come back after the asynchronous
+# reboot trigger (gives the host time to actually go down first), and the
+# total timeout for that wait. Mirrors
+# roles/app_stack_restart/defaults/main.yml's appstack_reboot_delay/
+# appstack_reboot_timeout -- see
+# playbooks/demo/vertical_stack_restart.yml for why both hosts in a pair
+# are rebooted via this fire-and-forget pattern instead of the blocking
+# ansible.builtin.reboot module.
+db_reboot_delay: 15
+db_reboot_timeout: 300

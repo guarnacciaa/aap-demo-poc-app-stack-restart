@@ -1,0 +1,17 @@
+---
+# Fires a fire-and-forget OS reboot so this host's reboot runs
+# CONCURRENTLY with its paired DB host's reboot, per the
+# explicit requirement (concurrently, to minimize service restoration time) -- see
+# playbooks/demo/vertical_stack_restart.yml for the full rationale on why
+# this replaces the blocking ansible.builtin.reboot module here.
+#
+# The short sleep lets the triggering command return control to Ansible
+# before the connection actually drops; ignore_errors covers the (rare,
+# harmless) case where the shutdown wins the race before the module call
+# returns cleanly.
+- name: Trigger an asynchronous reboot of the app host
+  ansible.builtin.shell: "sleep 2 && shutdown -r now"
+  async: 1
+  poll: 0
+  ignore_errors: true
+  tags: [appstack, reboot]

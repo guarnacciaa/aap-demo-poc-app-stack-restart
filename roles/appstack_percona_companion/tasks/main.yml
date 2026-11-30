@@ -1,0 +1,188 @@
+---
+# Install Percona Server 8.0 and configure circular async replication between
+# the two DB companions in the selected vertical so every host reports
+# Replica_IO_Running/Replica_SQL_Running Yes (required by
+# roles/db_companion_restart verification).
+# https://docs.percona.com/percona-server/8.0/yum-repo.html
+
+- name: Resolve DB companion peer list for this site/vertical
+  ansible.builtin.set_fact:
+    appstack_db_group: "{{ target_site }}_{{ target_vertical }}_db"
+    appstack_db_peers: "{{ groups[target_site ~ '_' ~ target_vertical ~ '_db'] }}"
+  tags:
+    - appstack_percona_companion
+
+- name: Assign server-id from inventory position
+  ansible.builtin.set_fact:
+    appstack_server_id: "{{ (appstack_db_peers.index(inventory_hostname) | int) + 1 }}"
+    appstack_peer_host: >-
+      {{
+        appstack_db_peers[(appstack_db_peers.index(inventory_hostname) + 1) % (appstack_db_peers | length)]
+      }}
+  tags:
+    - appstack_percona_companion
+
+- name: Install the Percona release package
+  ansible.builtin.dnf:
+    name: "{{ appstack_release_rpm_url }}"
+    state: present
+    disable_gpg_check: true
+  tags:
+    - appstack_percona_companion
+
+- name: Enable the Percona Server 80 repository
+  ansible.builtin.command:
+    cmd: percona-release setup ps-80
+  changed_when: true
+  tags:
+    - appstack_percona_companion
+
+- name: Install Percona Server
+  ansible.builtin.dnf:
+    name: "{{ appstack_server_package }}"
+    state: present
+  tags:
+    - appstack_percona_companion
+
+- name: Deploy companion my.cnf
+  ansible.builtin.template:
+    src: my.cnf.j2
+    dest: /etc/my.cnf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart mysqld
+  tags:
+    - appstack_percona_companion
+
+- name: Ensure mysqld is started and enabled
+  ansible.builtin.service:
+    name: mysqld
+    state: started
+    enabled: true
+  tags:
+    - appstack_percona_companion
+
+- name: Apply pending mysqld restarts before password bootstrap
+  ansible.builtin.meta: flush_handlers
+  tags:
+    - appstack_percona_companion
+
+# Prefer the vault root password when it already works (idempotent re-runs).
+# Otherwise recover the one-time temporary password from mysqld.log or the
+# mysqld journal (RHEL often logs initialize output only to journald when
+# log-error was missing at first start). Fail loudly: a soft-fail here used
+# to mask validate_password / leftover-datadir problems as a later ERROR 1045.
+- name: Set root password from temporary install password when present
+  ansible.builtin.shell: |
+    set -o pipefail
+    if mysql -uroot -p'{{ appstack_db_root_password }}' -e "SELECT 1;" >/dev/null 2>&1; then
+      echo OK
+    else
+      TEMP=$(grep 'temporary password' /var/log/mysqld.log 2>/dev/null | tail -1 | awk '{print $NF}')
+      if [ -z "${TEMP}" ]; then
+        TEMP=$(journalctl -u mysqld --no-pager 2>/dev/null | grep 'temporary password' | tail -1 | awk '{print $NF}')
+      fi
+      if [ -z "${TEMP}" ]; then
+        echo "ERROR: cannot authenticate as root with the vault password, and no temporary password was found in /var/log/mysqld.log or journalctl -u mysqld. Likely leftover /var/lib/mysql from a previous failed install. Stop mysqld, run teardown 02 (wipes datadir+log) or: rm -rf /var/lib/mysql /var/log/mysqld.log /etc/my.cnf; then re-run Setup 03." >&2
+        exit 1
+      fi
+      mysql -uroot -p"${TEMP}" --connect-expired-password -e \
+        "ALTER USER 'root'@'localhost' IDENTIFIED BY '{{ appstack_db_root_password }}';" && echo CHANGED
+    fi
+  args:
+    executable: /bin/bash
+  register: _db_root_pw
+  changed_when: "'CHANGED' in _db_root_pw.stdout"
+  failed_when: >-
+    ('CHANGED' not in (_db_root_pw.stdout | default('')))
+    and ('OK' not in (_db_root_pw.stdout | default('')))
+  no_log: "{{ demo_no_log | default(true) }}"
+  tags:
+    - appstack_percona_companion
+
+# CREATE USER IF NOT EXISTS does not update the password of an existing
+# account — always ALTER USER so a re-run with a rotated vault password
+# actually takes effect for the peer SOURCE_PASSWORD.
+- name: Create the replication user on every companion
+  ansible.builtin.shell: |
+    set -o pipefail
+    mysql -uroot -p'{{ appstack_db_root_password }}' <<SQL
+    CREATE USER IF NOT EXISTS '{{ appstack_db_repl_user }}'@'%'
+      IDENTIFIED BY '{{ appstack_db_repl_password }}';
+    ALTER USER '{{ appstack_db_repl_user }}'@'%'
+      IDENTIFIED BY '{{ appstack_db_repl_password }}';
+    GRANT REPLICATION SLAVE ON *.* TO '{{ appstack_db_repl_user }}'@'%';
+    FLUSH PRIVILEGES;
+    SQL
+  args:
+    executable: /bin/bash
+  no_log: "{{ demo_no_log | default(true) }}"
+  changed_when: true
+  tags:
+    - appstack_percona_companion
+
+- name: Resolve peer IP for circular replication
+  ansible.builtin.set_fact:
+    appstack_peer_ip: "{{ hostvars[appstack_peer_host].ansible_default_ipv4.address }}"
+  tags:
+    - appstack_percona_companion
+
+# GET_SOURCE_PUBLIC_KEY=1 is required for MySQL 8 caching_sha2_password over
+# a non-SSL link; without it Replica_IO_Running stays at Connecting.
+# SOURCE_CONNECT_RETRY=5 covers the parallel-play race where the peer has not
+# created the repl user yet when START REPLICA first runs (default retry is 60s,
+# longer than the assert window).
+- name: Configure circular GTID replication to the peer companion
+  ansible.builtin.shell: |
+    set -o pipefail
+    mysql -uroot -p'{{ appstack_db_root_password }}' <<SQL
+    STOP REPLICA;
+    CHANGE REPLICATION SOURCE TO
+      SOURCE_HOST='{{ appstack_peer_ip }}',
+      SOURCE_USER='{{ appstack_db_repl_user }}',
+      SOURCE_PASSWORD='{{ appstack_db_repl_password }}',
+      SOURCE_AUTO_POSITION=1,
+      GET_SOURCE_PUBLIC_KEY=1,
+      SOURCE_CONNECT_RETRY=5;
+    START REPLICA;
+    SQL
+  args:
+    executable: /bin/bash
+  no_log: "{{ demo_no_log | default(true) }}"
+  changed_when: true
+  tags:
+    - appstack_percona_companion
+
+- name: Wait until replica IO and SQL threads report Yes
+  ansible.builtin.shell: |
+    set -o pipefail
+    mysql -uroot -p'{{ appstack_db_root_password }}' -e "SHOW REPLICA STATUS\G"
+  args:
+    executable: /bin/bash
+  register: _companion_replica_status
+  retries: 24
+  delay: 5
+  until:
+    - "'Replica_IO_Running: Yes' in _companion_replica_status.stdout"
+    - "'Replica_SQL_Running: Yes' in _companion_replica_status.stdout"
+  changed_when: false
+  ignore_errors: true
+  no_log: "{{ demo_no_log | default(true) }}"
+  tags:
+    - appstack_percona_companion
+
+- name: Fail with SHOW REPLICA STATUS details when threads stayed down
+  ansible.builtin.fail:
+    msg: >-
+      Replica threads are not both Yes on {{ inventory_hostname }}
+      (peer {{ appstack_peer_host }} / {{ appstack_peer_ip }}).
+      Check Last_IO_Error / Last_SQL_Error below (often caching_sha2 without
+      GET_SOURCE_PUBLIC_KEY, firewall 3306, or bind-address).
+      {{ _companion_replica_status.stdout | default(_companion_replica_status.msg) }}
+  when: >-
+    _companion_replica_status is failed
+    or 'Replica_IO_Running: Yes' not in (_companion_replica_status.stdout | default(''))
+    or 'Replica_SQL_Running: Yes' not in (_companion_replica_status.stdout | default(''))
+  tags:
+    - appstack_percona_companion

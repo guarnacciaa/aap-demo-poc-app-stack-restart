@@ -1,0 +1,24 @@
+---
+# Services verified running after reboot, in reverse dependency order
+# (php-fpm before nginx, so nginx never accepts traffic before the backend
+# it depends on is ready). Overridden from
+# group_vars/all/demo_variables.yml's appstack_services.
+appstack_services:
+  - nginx
+  - php-fpm
+
+# Delay before polling for the host to come back after the asynchronous
+# reboot trigger (gives the host time to actually go down first, so the
+# wait does not succeed against the still-dying pre-reboot SSH session),
+# and the total timeout for that wait. See
+# playbooks/demo/vertical_stack_restart.yml for why the reboot is triggered
+# fire-and-forget instead of with the blocking ansible.builtin.reboot module.
+appstack_reboot_delay: 15
+appstack_reboot_timeout: 300
+
+# HTTP path checked locally on the app host after services restart.
+# Expected for this demo: http://<host>/health.
+appstack_health_check_path: /health
+appstack_health_check_port: 80
+appstack_health_check_retries: 10
+appstack_health_check_delay: 3

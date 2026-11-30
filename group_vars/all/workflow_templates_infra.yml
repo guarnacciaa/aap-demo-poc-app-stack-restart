@@ -1,0 +1,117 @@
+---
+# Lab/dev-only workflows. Variable name MUST be controller_workflows_infra.
+controller_workflows_infra:
+  - name: "WF - Lab Environment Setup"
+    organization: "{{ demo_organization_name }}"
+    inventory: "{{ demo_inventory_name }}"
+    labels:
+      - "{{ demo_label_name }}"
+    survey_enabled: true
+    survey_spec:
+      name: "Target site and vertical"
+      description: "Lab setup for one vertical (prefer pa/ext)."
+      spec:
+        - question_name: "Target site"
+          variable: "target_site"
+          type: "multiplechoice"
+          choices: [pa, pb]
+          default: pa
+          required: true
+        - question_name: "Target vertical"
+          variable: "target_vertical"
+          type: "multiplechoice"
+          choices: [ext, int]
+          default: ext
+          required: true
+    workflow_nodes:
+      - identifier: setup_host_prep
+        unified_job_template:
+          name: "Setup - Host Prep"
+          organization:
+            name: "{{ demo_organization_name }}"
+          type: job_template
+        related:
+          success_nodes:
+            - identifier: setup_nginx_php
+      - identifier: setup_nginx_php
+        unified_job_template:
+          name: "Setup - Install Nginx PHP"
+          organization:
+            name: "{{ demo_organization_name }}"
+          type: job_template
+        related:
+          success_nodes:
+            - identifier: setup_db
+      - identifier: setup_db
+        unified_job_template:
+          name: "Setup - Install DB Companions"
+          organization:
+            name: "{{ demo_organization_name }}"
+          type: job_template
+        related:
+          success_nodes:
+            - identifier: setup_login_path
+      - identifier: setup_login_path
+        unified_job_template:
+          name: "Setup - Configure Login Path"
+          organization:
+            name: "{{ demo_organization_name }}"
+          type: job_template
+        related: {}
+    state: present
+
+  - name: "WF - Lab Environment Teardown"
+    organization: "{{ demo_organization_name }}"
+    inventory: "{{ demo_inventory_name }}"
+    labels:
+      - "{{ demo_label_name }}"
+    survey_enabled: true
+    survey_spec:
+      name: "Confirm teardown"
+      description: "Confirm site/vertical and teardown before removing the lab environment."
+      spec:
+        - question_name: "Target site"
+          variable: "target_site"
+          type: "multiplechoice"
+          choices: [pa, pb]
+          default: pa
+          required: true
+        - question_name: "Target vertical"
+          variable: "target_vertical"
+          type: "multiplechoice"
+          choices: [ext, int]
+          default: ext
+          required: true
+        - question_name: "Confirm teardown"
+          variable: "demo_teardown_confirm"
+          type: "multiplechoice"
+          choices: ["true", "false"]
+          default: "false"
+          required: true
+    workflow_nodes:
+      - identifier: teardown_app
+        unified_job_template:
+          name: "Teardown - App"
+          organization:
+            name: "{{ demo_organization_name }}"
+          type: job_template
+        related:
+          success_nodes:
+            - identifier: teardown_db
+      - identifier: teardown_db
+        unified_job_template:
+          name: "Teardown - DB"
+          organization:
+            name: "{{ demo_organization_name }}"
+          type: job_template
+        related:
+          success_nodes:
+            - identifier: teardown_host_prep
+      - identifier: teardown_host_prep
+        unified_job_template:
+          name: "Teardown - Host Prep"
+          organization:
+            name: "{{ demo_organization_name }}"
+          type: job_template
+        related: {}
+    state: present

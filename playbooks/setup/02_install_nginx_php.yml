@@ -1,0 +1,18 @@
+# Description: Lab setup step 02 -- install nginx and PHP-FPM with a minimal
+# /health endpoint on every app host in the selected vertical.
+---
+- name: Install nginx and PHP-FPM on app hosts
+  hosts: "{{ target_site }}_{{ target_vertical }}_app"
+  become: true
+  gather_facts: true
+  collections:
+    - ansible.builtin
+  vars_files:
+    - ../../vault.yml
+    - ../../group_vars/all/demo_variables.yml
+  roles:
+    # Path relative to this playbook so AAP resolves roles/ without a committed ansible.cfg.
+    - role: "{{ playbook_dir }}/../../roles/appstack_nginx_php"
+      tags:
+        - setup
+        - nginx_php

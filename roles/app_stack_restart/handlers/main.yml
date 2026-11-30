@@ -1,0 +1,7 @@
+---
+# Intentionally empty: this role's purpose is an explicit, ordered
+# stop-then-start maintenance sequence (see tasks/stop.yml and
+# tasks/start_and_verify.yml), not a converge-and-notify-on-change pattern.
+# Using handlers here would hide the deliberate ordering behind "notify"
+# indirection -- see the header comment in tasks/main.yml for the full
+# rationale.

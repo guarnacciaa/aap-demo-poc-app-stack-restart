@@ -1,0 +1,19 @@
+# Description: Lab setup step 01 -- prepare BYO RHEL 8/9 app and DB hosts
+# for one site/vertical (firewall, SELinux boolean, disable mysql module).
+---
+- name: Prepare app-stack lab hosts
+  hosts: "{{ target_site }}_{{ target_vertical }}_app:{{ target_site }}_{{ target_vertical }}_db"
+  become: true
+  gather_facts: true
+  collections:
+    - ansible.builtin
+    - ansible.posix
+  vars_files:
+    - ../../vault.yml
+    - ../../group_vars/all/demo_variables.yml
+  roles:
+    # Path relative to this playbook so AAP resolves roles/ without a committed ansible.cfg.
+    - role: "{{ playbook_dir }}/../../roles/appstack_host_prep"
+      tags:
+        - setup
+        - host_prep

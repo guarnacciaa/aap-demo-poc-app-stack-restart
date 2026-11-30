@@ -1,0 +1,26 @@
+---
+# Controller inventory for the Vertical Application Stack Restart PoC.
+#
+# Hosts and groups are NOT declared here. They are built at CasC-apply time
+# from appstack_hosts in demo_variables.yml (see aap_config.yml pre_tasks):
+# that keeps a single editable source of truth and avoids duplicating FQDNs
+# in a committed inventory.yml / SCM inventory source.
+controller_inventories:
+  - name: "{{ demo_inventory_name }}"
+    organization: "{{ demo_organization_name }}"
+    description: >-
+      Vertical stack hosts (site x vertical x tier) sourced from
+      appstack_hosts in demo_variables.yml
+    variables:
+      # Injected onto every host via inventory-level vars. AAP Machine
+      # credential still supplies auth; these mirror CLI inventory defaults.
+      ansible_user: "{{ adm_username }}"
+      ansible_become: true
+      ansible_become_method: sudo
+    state: present
+
+# Populated by playbooks/aap_config.yml (and generate_local_inventory.yml)
+# from appstack_hosts. Empty defaults keep group_vars load safe before the
+# pre_tasks set_fact runs.
+controller_hosts: []
+controller_groups: []

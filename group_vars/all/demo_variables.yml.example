@@ -1,0 +1,184 @@
+# ============================================================================
+# DEMO CONFIGURATION VARIABLES (EXAMPLE) -- Vertical Application Stack Restart
+# ============================================================================
+# Copy this file to demo_variables.yml and edit for your environment.
+# demo_variables.yml is gitignored so it is not overwritten on git pull, and
+# is never seen by AAP-launched job templates (only aap_config.yml/
+# aap_cleanup.yml load it directly). Every runtime-consumed value must
+# therefore also be baked into job_templates.yml / job_templates_infra.yml
+# extra_vars (non-secrets and lab DB passwords) or into an AAP Credential
+# via credentials.yml (ADM Machine auth).
+#
+# Banner legend (deployment modes):
+#   [ALWAYS REQUIRED]  -- needed in both lab/dev and customer/PoC modes
+#   [LAB/DEV ONLY]     -- used only when demo_manage_infrastructure is true
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# Flags
+# ----------------------------------------------------------------------------
+# [ALWAYS REQUIRED]
+demo_no_log: false
+
+# [ALWAYS REQUIRED]
+# true  (lab/dev, default): CasC also creates lab setup/teardown templates
+#       that install nginx, PHP-FPM, and Percona Server on BYO RHEL hosts.
+# false (customer/PoC): CasC creates only scenario/preflight objects.
+demo_manage_infrastructure: true
+
+# ----------------------------------------------------------------------------
+# Vault variable mappings
+# ----------------------------------------------------------------------------
+# [ALWAYS REQUIRED]
+controller_username: "{{ vault_controller_username }}"
+controller_password: "{{ vault_controller_password }}"
+
+# [LAB/DEV ONLY]
+appstack_db_root_password: "{{ vault_appstack_db_root_password }}"
+appstack_db_repl_password: "{{ vault_appstack_db_repl_password }}"
+appstack_login_path_password: "{{ vault_appstack_login_path_password }}"
+
+# ----------------------------------------------------------------------------
+# AAP connection
+# ----------------------------------------------------------------------------
+# [ALWAYS REQUIRED]
+aap_hostname: CHANGE_ME
+aap_username: "{{ controller_username }}"
+aap_password: "{{ controller_password }}"
+aap_validate_certs: false
+aap_controller_api_prefix: /api/controller/v2
+
+# ----------------------------------------------------------------------------
+# Demo identity
+# ----------------------------------------------------------------------------
+# [ALWAYS REQUIRED]
+demo_organization_name: "PoC App Stack Restart"
+demo_organization_description: "PoC: vertical application stack restart (nginx/PHP-FPM + DB companion) with no service disruption"
+demo_project_name: "PoC App Stack Restart Playbooks"
+demo_label_name: "PoC App Stack Restart"
+demo_inventory_name: "PoC App Stack Inventory"
+
+# ----------------------------------------------------------------------------
+# Git repository configuration
+# ----------------------------------------------------------------------------
+# [ALWAYS REQUIRED]
+#
+# OPTION A: GitHub
+#   demo_project_scm_url: https://github.com/YOUR_USERNAME/aap-demo-poc-app-stack-restart.git
+#
+# OPTION B: Gitea (self-hosted)
+#   demo_project_scm_url: https://your-gitea.example.com/YOUR_USERNAME/aap-demo-poc-app-stack-restart.git
+#
+# OPTION C: GitLab
+#   demo_project_scm_url: https://gitlab.com/YOUR_USERNAME/aap-demo-poc-app-stack-restart.git
+#
+demo_project_scm_url: CHANGE_ME_GIT_REPO_URL
+demo_project_scm_branch: main
+
+# ----------------------------------------------------------------------------
+# Credential names
+# ----------------------------------------------------------------------------
+# [ALWAYS REQUIRED]
+# ADM username for SSH/become on target hosts (NOPASSWD sudo expected).
+# Machine credential auth secret lives in vault.yml: vault_adm_password
+# (default) or optionally vault_adm_ssh_private_key -- see credentials.yml.
+adm_username: CHANGE_ME_ADM_USERNAME
+
+# ----------------------------------------------------------------------------
+# Target hosts
+# ----------------------------------------------------------------------------
+# [ALWAYS REQUIRED]
+# Single source of truth for every managed host. CasC creates the Controller
+# inventory (hosts + groups) from this map; the local inventory.yml used by
+# CLI runs is generated from the same map (see playbooks/aap_config.yml and
+# playbooks/generate_local_inventory.yml). Do not edit inventory.yml by hand.
+#
+# Shape: site (pa|pb) -> vertical (ext|int) -> app|db
+# Pairing: each app entry's db_companion must match a hostname in the sibling
+# db list (1:1). Lab mode requires real FQDNs under pa.ext (four hosts);
+# leave unused site/vertical slots as CHANGE_ME_* so CasC skips creating them.
+appstack_hosts:
+  pa:
+    ext:
+      app:
+        - hostname: CHANGE_ME_PA_EXT_APP1
+          db_companion: CHANGE_ME_PA_EXT_DB1
+        - hostname: CHANGE_ME_PA_EXT_APP2
+          db_companion: CHANGE_ME_PA_EXT_DB2
+      db:
+        - CHANGE_ME_PA_EXT_DB1
+        - CHANGE_ME_PA_EXT_DB2
+    int:
+      app:
+        - hostname: CHANGE_ME_PA_INT_APP1
+          db_companion: CHANGE_ME_PA_INT_DB1
+        - hostname: CHANGE_ME_PA_INT_APP2
+          db_companion: CHANGE_ME_PA_INT_DB2
+      db:
+        - CHANGE_ME_PA_INT_DB1
+        - CHANGE_ME_PA_INT_DB2
+  pb:
+    ext:
+      app:
+        - hostname: CHANGE_ME_PB_EXT_APP1
+          db_companion: CHANGE_ME_PB_EXT_DB1
+        - hostname: CHANGE_ME_PB_EXT_APP2
+          db_companion: CHANGE_ME_PB_EXT_DB2
+      db:
+        - CHANGE_ME_PB_EXT_DB1
+        - CHANGE_ME_PB_EXT_DB2
+    int:
+      app:
+        - hostname: CHANGE_ME_PB_INT_APP1
+          db_companion: CHANGE_ME_PB_INT_DB1
+        - hostname: CHANGE_ME_PB_INT_APP2
+          db_companion: CHANGE_ME_PB_INT_DB2
+      db:
+        - CHANGE_ME_PB_INT_DB1
+        - CHANGE_ME_PB_INT_DB2
+
+# ----------------------------------------------------------------------------
+# Scenario variables (Vertical Application Stack Restart)
+# ----------------------------------------------------------------------------
+# [ALWAYS REQUIRED]
+appstack_health_check_path: /health
+
+# [ALWAYS REQUIRED]
+appstack_services:
+  - nginx
+  - php-fpm
+
+# [ALWAYS REQUIRED]
+# systemd unit for Percona Server on DB companions, per vertical (omit the
+# ".service" suffix). Defaults match stock Percona Server 8.0 on RHEL.
+# Override when INT and EXT use different unit names -- then re-run
+# aap_config.yml so job template extra_vars update.
+appstack_int_db_service_name: mysqld
+appstack_ext_db_service_name: mysqld
+
+# [ALWAYS REQUIRED]
+# Optional mysql_config_editor login-path name overrides, keyed by the
+# same DB FQDN used in appstack_hosts. Hosts omitted here (or leave the
+# map empty) keep the stock convention: short hostname with trailing
+# digits stripped (pa-ext-db1.example.com -> pa-ext-db). Fill entries
+# when the customer environment already uses different login-path names
+# -- then re-run aap_config.yml so job template extra_vars update.
+appstack_login_path_by_host: {}
+# Example:
+# appstack_login_path_by_host:
+#   pa-ext-db1.example.com: custom-ext-db-path
+#   pa-int-db1.example.com: custom-int-db-path
+
+# ----------------------------------------------------------------------------
+# Setup variables (playbooks/setup/) -- [LAB/DEV ONLY]
+# ----------------------------------------------------------------------------
+appstack_db_repl_user: repl
+# MySQL account stored in the login-path (defaults to the same name as the
+# OS ADM account so operators only track one identity). Not the OS user
+# itself — become_user for writing ~/.mylogin.cnf is adm_username.
+appstack_login_path_user: "{{ adm_username }}"
+appstack_web_root: /usr/share/nginx/html
+appstack_firewall_ports:
+  - 80/tcp
+  - 443/tcp
+  - 3306/tcp

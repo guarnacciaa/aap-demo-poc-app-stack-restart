@@ -1,0 +1,94 @@
+---
+# Build controller_hosts / controller_groups from appstack_hosts and write
+# the local inventory.yml used by CLI runs. Shared by aap_config.yml and
+# generate_local_inventory.yml so AAP and local inventory never drift.
+#
+# Hosts whose hostname (or db list entry) still starts with CHANGE_ME are
+# omitted from the Controller inventory so placeholder slots never become
+# real AAP hosts. The local inventory.yml still includes every slot so the
+# group tree stays complete for documentation and survey target names.
+
+- name: Build controller_hosts and controller_groups from appstack_hosts
+  vars:
+    # Pure Jinja walk of the nested map. Lists are mutated in place via
+    # namespace(); site parent groups are assembled after all leaf/parent
+    # vertical groups so children references resolve.
+    _appstack_built: >-
+      {%- set ns = namespace(hosts=[], groups=[], sites=[]) -%}
+      {%- for site, verticals in appstack_hosts.items() -%}
+        {%- set site_ns = namespace(children=[]) -%}
+        {%- for vertical, tiers in verticals.items() -%}
+          {%- set app_group = site ~ '_' ~ vertical ~ '_app' -%}
+          {%- set db_group = site ~ '_' ~ vertical ~ '_db' -%}
+          {%- set parent_group = site ~ '_' ~ vertical -%}
+          {%- set app_ns = namespace(names=[]) -%}
+          {%- for app in tiers.app -%}
+            {%- if not (app.hostname | string).startswith('CHANGE_ME') -%}
+              {%- set _ = app_ns.names.append(app.hostname) -%}
+              {%- set _ = ns.hosts.append({
+                    'name': app.hostname,
+                    'inventory': demo_inventory_name,
+                    'variables': {'db_companion_host': app.db_companion},
+                    'state': 'present'
+                  }) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- set db_ns = namespace(names=[]) -%}
+          {%- for db_host in tiers.db -%}
+            {%- if not (db_host | string).startswith('CHANGE_ME') -%}
+              {%- set _ = db_ns.names.append(db_host) -%}
+              {%- set _ = ns.hosts.append({
+                    'name': db_host,
+                    'inventory': demo_inventory_name,
+                    'state': 'present'
+                  }) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- set _ = ns.groups.append({
+                'name': app_group,
+                'inventory': demo_inventory_name,
+                'hosts': app_ns.names,
+                'state': 'present'
+              }) -%}
+          {%- set _ = ns.groups.append({
+                'name': db_group,
+                'inventory': demo_inventory_name,
+                'hosts': db_ns.names,
+                'state': 'present'
+              }) -%}
+          {%- set _ = ns.groups.append({
+                'name': parent_group,
+                'inventory': demo_inventory_name,
+                'children': [app_group, db_group],
+                'variables': {'site': site, 'vertical': vertical},
+                'state': 'present'
+              }) -%}
+          {%- set _ = site_ns.children.append(parent_group) -%}
+        {%- endfor -%}
+        {%- set _ = ns.sites.append({'name': site, 'children': site_ns.children}) -%}
+      {%- endfor -%}
+      {%- for site_entry in ns.sites -%}
+        {%- set _ = ns.groups.append({
+              'name': site_entry.name,
+              'inventory': demo_inventory_name,
+              'children': site_entry.children,
+              'variables': {'site': site_entry.name},
+              'state': 'present'
+            }) -%}
+      {%- endfor -%}
+      {{ {'hosts': ns.hosts, 'groups': ns.groups} | to_json }}
+  ansible.builtin.set_fact:
+    controller_hosts: "{{ (_appstack_built | from_json).hosts }}"
+    controller_groups: "{{ (_appstack_built | from_json).groups }}"
+  tags:
+    - always
+    - inventories
+
+- name: Write local inventory.yml from appstack_hosts
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../templates/inventory.yml.j2"
+    dest: "{{ playbook_dir }}/../inventory.yml"
+    mode: "0644"
+  tags:
+    - always
+    - inventories

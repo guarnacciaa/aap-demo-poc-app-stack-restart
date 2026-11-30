@@ -1,0 +1,48 @@
+---
+# Install nginx + PHP-FPM from RHEL AppStream and publish a static /health
+# endpoint matching appstack_health_check_path for post-reboot verification.
+
+- name: Install nginx and PHP-FPM packages
+  ansible.builtin.dnf:
+    name: "{{ appstack_packages }}"
+    state: present
+  tags:
+    - appstack_nginx_php
+
+- name: Deploy the lab default server block with health endpoint
+  ansible.builtin.template:
+    src: health.conf.j2
+    dest: /etc/nginx/conf.d/lab-health.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+  tags:
+    - appstack_nginx_php
+
+- name: Ensure a simple index page exists under the web root
+  ansible.builtin.copy:
+    content: |
+      <!DOCTYPE html><html><body><p>App stack lab host</p></body></html>
+    dest: "{{ appstack_web_root }}/index.html"
+    owner: root
+    group: root
+    mode: "0644"
+  tags:
+    - appstack_nginx_php
+
+- name: Ensure nginx and php-fpm are started and enabled
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop: "{{ appstack_services }}"
+  tags:
+    - appstack_nginx_php
+
+- name: Verify the health endpoint locally
+  ansible.builtin.uri:
+    url: "http://127.0.0.1{{ appstack_health_check_path }}"
+    status_code: 200
+  tags:
+    - appstack_nginx_php

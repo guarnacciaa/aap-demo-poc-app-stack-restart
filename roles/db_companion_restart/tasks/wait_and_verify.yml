@@ -1,0 +1,20 @@
+---
+# Waits for the DB host to come back after the concurrent reboot triggered
+# in trigger_reboot.yml, ensures the DB companion service is running, then
+# verifies replication before the orchestrating playbook moves on to the
+# next pair.
+- name: Wait for the DB host to come back after reboot
+  ansible.builtin.wait_for_connection:
+    delay: "{{ db_reboot_delay }}"
+    timeout: "{{ db_reboot_timeout }}"
+  tags: [db, verify]
+
+- name: Ensure the DB companion service is running after reboot
+  ansible.builtin.service:
+    name: "{{ db_service_name }}"
+    state: started
+    enabled: true
+  tags: [db, verify]
+
+- name: Verify replication
+  ansible.builtin.import_tasks: verify_replication.yml

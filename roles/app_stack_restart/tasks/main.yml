@@ -1,0 +1,12 @@
+---
+# Standalone convenience entry point: reboot this app host and verify it,
+# sequentially, with no DB coordination. Not used by
+# playbooks/demo/vertical_stack_restart.yml, which instead calls
+# trigger_reboot.yml and wait_and_verify.yml directly so the app host's
+# and the DB companion's reboots can be interleaved and run concurrently.
+# Useful for CLI debugging of a single app host in isolation.
+- name: Trigger and wait out this host's own reboot, then verify
+  ansible.builtin.import_tasks: trigger_reboot.yml
+
+- name: Verify the application stack after reboot
+  ansible.builtin.import_tasks: wait_and_verify.yml

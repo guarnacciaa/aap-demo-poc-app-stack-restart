@@ -1,0 +1,8 @@
+---
+appstack_firewall_ports:
+  - 80/tcp
+  - 443/tcp
+  - 3306/tcp
+appstack_supported_os_major_versions:
+  - "8"
+  - "9"

@@ -1,0 +1,8 @@
+---
+galaxy_info:
+  role_name: appstack_host_prep
+  author: Andrea Guarnaccia
+  description: Prepare RHEL hosts for nginx/PHP-FPM and Percona Server lab install
+  license: MIT
+  min_ansible_version: "2.14"
+dependencies: []

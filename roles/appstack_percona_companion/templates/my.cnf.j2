@@ -1,0 +1,18 @@
+# Managed by Ansible (appstack_percona_companion).
+[mysqld]
+datadir=/var/lib/mysql
+socket=/var/lib/mysql/mysql.sock
+pid-file=/var/run/mysqld/mysqld.pid
+log-error=/var/log/mysqld.log
+bind-address=0.0.0.0
+user=mysql
+
+server-id={{ appstack_server_id }}
+log_bin=mysql-bin
+binlog_expire_logs_seconds=604800
+gtid_mode=ON
+enforce_gtid_consistency=ON
+log_replica_updates=ON
+
+[client]
+socket=/var/lib/mysql/mysql.sock

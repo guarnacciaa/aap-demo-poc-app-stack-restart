@@ -1,0 +1,38 @@
+---
+# GENERATED FILE -- do not edit by hand.
+# Source of truth: group_vars/all/demo_variables.yml (appstack_hosts).
+# Regenerate with:
+#   ansible-playbook playbooks/generate_local_inventory.yml
+# or by running playbooks/aap_config.yml (writes this file in pre_tasks).
+#
+# Shape: site (pa/pb) x vertical (ext/int) x tier (app/db).
+# Pairing: each app host carries db_companion_host for the 1:1 DB companion.
+all:
+  children:
+{% for site, verticals in appstack_hosts.items() %}
+    {{ site }}:
+      children:
+{% for vertical, tiers in verticals.items() %}
+        {{ site }}_{{ vertical }}:
+          children:
+            {{ site }}_{{ vertical }}_app:
+              hosts:
+{% for app in tiers.app %}
+                {{ app.hostname }}:
+                  db_companion_host: {{ app.db_companion }}
+{% endfor %}
+            {{ site }}_{{ vertical }}_db:
+              hosts:
+{% for db_host in tiers.db %}
+                {{ db_host }}: {}
+{% endfor %}
+          vars:
+            site: {{ site }}
+            vertical: {{ vertical }}
+{% endfor %}
+{% endfor %}
+
+  vars:
+    ansible_user: {{ adm_username }}
+    ansible_become: true
+    ansible_become_method: sudo

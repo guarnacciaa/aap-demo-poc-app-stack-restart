@@ -1,0 +1,33 @@
+# Description: Preflight check -- confirms the mysql/mysqladmin
+# --login-path (per-host override in appstack_login_path_by_host, else
+# hostname minus trailing number) resolves and authenticates on every db
+# host in the selected site/vertical, before a restart is attempted.
+# Strictly read-only.
+---
+- name: "Preflight: MySQL login path"
+  hosts: "{{ target_site }}_{{ target_vertical }}_db"
+  become: true
+  gather_facts: false
+  collections:
+    - ansible.builtin
+  vars:
+    db_login_path: >-
+      {{ (appstack_login_path_by_host | default({})).get(
+           inventory_hostname,
+           (inventory_hostname.split('.')[0]) | regex_replace('[0-9]+$', '')
+         ) }}
+
+  tasks:
+    # ~/.mylogin.cnf lives in the ADM account home (see
+    # roles/appstack_login_path). Match that become_user/-H pair; become:
+    # false is not enough when ansible_user is root or HOME stays /root.
+    # adm_username comes from job template extra_vars under AAP.
+    - name: Ping MySQL via the configured login path
+      ansible.builtin.command:
+        cmd: "mysqladmin --login-path={{ db_login_path }} ping"
+      become: true
+      become_user: "{{ adm_username }}"
+      become_flags: "-H"
+      register: appstack_login_path_ping
+      changed_when: false
+      failed_when: "'mysqld is alive' not in appstack_login_path_ping.stdout"

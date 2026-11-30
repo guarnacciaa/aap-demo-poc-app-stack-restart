@@ -1,0 +1,197 @@
+---
+# Job templates for the Vertical Application Stack Restart PoC.
+#
+# Site/vertical selection: both the main scenario template and every
+# preflight check expose a two-question survey (target_site, target_vertical)
+# instead of a single free-text Limit field, so operators cannot typo a
+# group name. The playbooks consume these as `hosts: "{{ target_site }}_{{
+# target_vertical }}_app"` -- this works because extra_vars are resolved
+# before play parsing, a standard (if easily overlooked) Ansible behavior.
+controller_templates:
+  - name: "Vertical Application Stack Restart"
+    organization: "{{ demo_organization_name }}"
+    inventory: "{{ demo_inventory_name }}"
+    project: "{{ demo_project_name }}"
+    playbook: playbooks/demo/vertical_stack_restart.yml
+    credentials:
+      - "ADM Account - Vertical Stack Restart"
+    labels:
+      - "{{ demo_label_name }}"
+    ask_variables_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: "Target architecture and vertical"
+      description: >-
+        Select which site (PA/PB) and vertical (EXT/INT) this run targets.
+        PA is the current TEST architecture; PB is current PRODUCTION --
+        validate on PA before any PB run.
+      spec:
+        - question_name: "Target site"
+          question_description: "PA (current TEST architecture) or PB (current PRODUCTION architecture)."
+          variable: "target_site"
+          type: "multiplechoice"
+          choices:
+            - pa
+            - pb
+          default: pa
+          required: true
+        - question_name: "Target vertical"
+          question_description: "EXT or INT -- distinct verticals in distinct environments."
+          variable: "target_vertical"
+          type: "multiplechoice"
+          choices:
+            - ext
+            - int
+          required: true
+    # demo_variables.yml never reaches the execution node's Git-synced
+    # checkout (it is gitignored); bake the CasC-apply-time values in here.
+    # adm_username is required so login-path tasks can become_user the ADM
+    # account that owns ~/.mylogin.cnf (see db_companion_restart verify).
+    # INT/EXT DB unit names are both baked; the role resolves db_service_name
+    # from the survey's target_vertical at runtime.
+    extra_vars:
+      demo_no_log: "{{ demo_no_log }}"
+      adm_username: "{{ adm_username }}"
+      appstack_health_check_path: "{{ appstack_health_check_path }}"
+      appstack_services: "{{ appstack_services }}"
+      appstack_int_db_service_name: "{{ appstack_int_db_service_name }}"
+      appstack_ext_db_service_name: "{{ appstack_ext_db_service_name }}"
+      appstack_login_path_by_host: "{{ appstack_login_path_by_host }}"
+    state: present
+
+  - name: "Healthcheck - Vertical Application Stack"
+    organization: "{{ demo_organization_name }}"
+    inventory: "{{ demo_inventory_name }}"
+    project: "{{ demo_project_name }}"
+    playbook: playbooks/healthcheck/vertical_stack.yml
+    credentials:
+      - "ADM Account - Vertical Stack Restart"
+    labels:
+      - "{{ demo_label_name }}"
+      - Healthcheck
+    ask_variables_on_launch: false
+    survey_enabled: true
+    survey_spec:
+      name: "Target architecture and vertical"
+      description: >-
+        Select which site/vertical to healthcheck. Run before and after
+        Vertical Application Stack Restart (or Lab Setup) to confirm
+        app services, HTTP health, DB companion service, login-path,
+        and replication.
+      spec:
+        - question_name: "Target site"
+          question_description: "PA (current TEST architecture) or PB (current PRODUCTION architecture)."
+          variable: "target_site"
+          type: "multiplechoice"
+          choices:
+            - pa
+            - pb
+          default: pa
+          required: true
+        - question_name: "Target vertical"
+          question_description: "EXT or INT -- distinct verticals in distinct environments."
+          variable: "target_vertical"
+          type: "multiplechoice"
+          choices:
+            - ext
+            - int
+          required: true
+    # demo_variables.yml never reaches the execution node's Git-synced
+    # checkout (it is gitignored); bake the CasC-apply-time values in here.
+    extra_vars:
+      demo_no_log: "{{ demo_no_log }}"
+      adm_username: "{{ adm_username }}"
+      appstack_health_check_path: "{{ appstack_health_check_path }}"
+      appstack_services: "{{ appstack_services }}"
+      appstack_int_db_service_name: "{{ appstack_int_db_service_name }}"
+      appstack_ext_db_service_name: "{{ appstack_ext_db_service_name }}"
+      appstack_login_path_by_host: "{{ appstack_login_path_by_host }}"
+    state: present
+
+  - name: "Preflight - Connectivity"
+    organization: "{{ demo_organization_name }}"
+    inventory: "{{ demo_inventory_name }}"
+    project: "{{ demo_project_name }}"
+    playbook: playbooks/preflight/connectivity.yml
+    credentials:
+      - "ADM Account - Vertical Stack Restart"
+    labels:
+      - "{{ demo_label_name }}"
+      - Preflight
+    survey_enabled: true
+    survey_spec:
+      name: "Target architecture and vertical"
+      description: "Select which site/vertical to validate connectivity for."
+      spec:
+        - question_name: "Target site"
+          variable: "target_site"
+          type: "multiplechoice"
+          choices: [pa, pb]
+          default: pa
+          required: true
+        - question_name: "Target vertical"
+          variable: "target_vertical"
+          type: "multiplechoice"
+          choices: [ext, int]
+          required: true
+    state: present
+
+  - name: "Preflight - Credentials and Sudo"
+    organization: "{{ demo_organization_name }}"
+    inventory: "{{ demo_inventory_name }}"
+    project: "{{ demo_project_name }}"
+    playbook: playbooks/preflight/credentials.yml
+    credentials:
+      - "ADM Account - Vertical Stack Restart"
+    labels:
+      - "{{ demo_label_name }}"
+      - Preflight
+    survey_enabled: true
+    survey_spec:
+      name: "Target architecture and vertical"
+      description: "Select which site/vertical to validate ADM SSH/sudo access for."
+      spec:
+        - question_name: "Target site"
+          variable: "target_site"
+          type: "multiplechoice"
+          choices: [pa, pb]
+          default: pa
+          required: true
+        - question_name: "Target vertical"
+          variable: "target_vertical"
+          type: "multiplechoice"
+          choices: [ext, int]
+          required: true
+    state: present
+
+  - name: "Preflight - MySQL Login Path"
+    organization: "{{ demo_organization_name }}"
+    inventory: "{{ demo_inventory_name }}"
+    project: "{{ demo_project_name }}"
+    playbook: playbooks/preflight/login_path.yml
+    credentials:
+      - "ADM Account - Vertical Stack Restart"
+    labels:
+      - "{{ demo_label_name }}"
+      - Preflight
+    survey_enabled: true
+    survey_spec:
+      name: "Target architecture and vertical"
+      description: "Select which site/vertical to validate the mysql --login-path convention for."
+      spec:
+        - question_name: "Target site"
+          variable: "target_site"
+          type: "multiplechoice"
+          choices: [pa, pb]
+          default: pa
+          required: true
+        - question_name: "Target vertical"
+          variable: "target_vertical"
+          type: "multiplechoice"
+          choices: [ext, int]
+          required: true
+    # adm_username required for become_user when reading ~/.mylogin.cnf.
+    extra_vars:
+      adm_username: "{{ adm_username }}"
+      appstack_login_path_by_host: "{{ appstack_login_path_by_host }}"
+    state: present

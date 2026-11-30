@@ -1,0 +1,19 @@
+---
+galaxy_info:
+  role_name: db_companion_restart
+  description: >-
+    Restarts a Percona Server database node that is paired 1:1 with an
+    application host as part of a vertical stack restart, and validates
+    that replication has re-established before the host is considered
+    recovered. Does not perform Galera/XtraDB Cluster quorum-aware master
+    restart logic -- that is a different use case with its own artifact.
+  author: Andrea Guarnaccia
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: EL
+      versions:
+        - "9"
+
+dependencies: []
+

@@ -1,0 +1,52 @@
+# ============================================================================
+# VAULT SECRETS (EXAMPLE)
+# ============================================================================
+# Copy this file to vault.yml, fill in real values, then encrypt it:
+#   cp vault.yml.example vault.yml
+#   ansible-vault encrypt vault.yml
+# vault.yml is gitignored and must never be committed in plaintext or
+# encrypted form to a shared repository unless your process requires it.
+#
+# Banner legend (deployment modes):
+#   [ALWAYS REQUIRED]  -- needed in both lab/dev and customer/PoC modes
+#   [LAB/DEV ONLY]     -- used only when demo_manage_infrastructure is true
+# ============================================================================
+
+# --- AAP Controller / Platform Gateway ---
+# [ALWAYS REQUIRED]
+vault_controller_username: CHANGE_ME
+vault_controller_password: CHANGE_ME
+
+# --- Machine credential for the ADM account ---
+# [ALWAYS REQUIRED] -- choose ONE authentication method, leave the other
+# commented out / unset. CasC uses | default(omit) so only the populated
+# field is sent to the Controller Machine credential.
+#
+# Path to AAP: vault.yml is gitignored and never reaches the execution
+# node's Git checkout. These ADM secrets are applied ONLY via CasC into
+# the "ADM Account - Vertical Stack Restart" Machine credential
+# (group_vars/all/credentials.yml). Do not rely on playbook vars_files
+# for AAP-launched jobs.
+#
+# OPTION A -- Username / password (default for this PoC)
+vault_adm_password: CHANGE_ME
+#
+# OPTION B -- SSH private key (optional alternative)
+# vault_adm_ssh_private_key: |
+#   -----BEGIN OPENSSH PRIVATE KEY-----
+#   CHANGE_ME
+#   -----END OPENSSH PRIVATE KEY-----
+
+# --- Lab setup secrets ---
+# [LAB/DEV ONLY] -- unused when demo_manage_infrastructure is false.
+# Path to AAP: mapped in demo_variables.yml, then baked into the relevant
+# Setup job template extra_vars at CasC-apply time (see
+# group_vars/all/job_templates_infra.yml). Gitignored vault values never
+# reach AAP job runs unless threaded that way (or via a Credential).
+# Percona Server 8.0 enables validate_password by default. Use passwords that
+# meet the MEDIUM policy (length >= 8, mixed case, digit, and special character),
+# for example RedHat123!. Weak values like "redhat" fail ALTER USER with
+# ERROR 1819 and leave root on the temporary install password.
+vault_appstack_db_root_password: CHANGE_ME
+vault_appstack_db_repl_password: CHANGE_ME
+vault_appstack_login_path_password: CHANGE_ME

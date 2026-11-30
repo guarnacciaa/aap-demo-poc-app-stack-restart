@@ -1,0 +1,67 @@
+# Description: Lab teardown -- remove Percona Server from DB companions.
+# Also wipe the datadir and mysqld log so a later Setup 03 re-initializes
+# root with a fresh temporary password. Leaving /var/lib/mysql behind leaves
+# root unreachable (no vault password match, no temporary-password log line).
+---
+- name: Confirm DB teardown
+  hosts: localhost
+  gather_facts: false
+  collections:
+    - ansible.builtin
+  tasks:
+    - name: Require demo_teardown_confirm=true
+      ansible.builtin.assert:
+        that:
+          - demo_teardown_confirm | default(false) | bool
+        fail_msg: Pass -e demo_teardown_confirm=true to remove DB companions.
+      tags:
+        - always
+
+- name: Remove Percona Server from DB companions
+  hosts: "{{ target_site }}_{{ target_vertical }}_db"
+  become: true
+  gather_facts: false
+  collections:
+    - ansible.builtin
+  vars_files:
+    - ../../vault.yml
+    - ../../group_vars/all/demo_variables.yml
+  tasks:
+    - name: Stop mysqld
+      ansible.builtin.service:
+        name: mysqld
+        state: stopped
+        enabled: false
+      failed_when: false
+      tags:
+        - teardown
+
+    - name: Remove Percona Server packages
+      ansible.builtin.dnf:
+        name:
+          - percona-server-server
+          - percona-server-client
+          - percona-server-shared
+        state: absent
+      tags:
+        - teardown
+
+    - name: Remove lab my.cnf
+      ansible.builtin.file:
+        path: /etc/my.cnf
+        state: absent
+      tags:
+        - teardown
+
+    # Reinstall against a leftover datadir does not emit a new temporary
+    # password, so Setup cannot ALTER root and fails with "no temporary
+    # password found". Wipe both the data directory and the error log.
+    - name: Remove Percona datadir so the next install re-initializes root
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /var/lib/mysql
+        - /var/log/mysqld.log
+      tags:
+        - teardown

@@ -1,0 +1,69 @@
+---
+# Why command/shell instead of the ansible.mysql collection modules: the
+# target environment authenticates exclusively via `mysql
+# --login-path=<name>` (mysql_config_editor's encrypted ~/.mylogin.cnf).
+# None of the ansible.mysql modules (mysql_db, mysql_info, mysql_query,
+# mysql_replication, mysql_user, mysql_variables) expose a login_path
+# parameter -- they connect via PyMySQL, which does not read
+# ~/.mylogin.cnf at all. Using the mysql/mysqladmin CLI directly is the
+# only way to honor the existing login-path convention without
+# asking them to also create and maintain an AAP-managed DB credential.
+
+# Setup writes ~/.mylogin.cnf as the ADM OS account (become_user:
+# adm_username, become_flags: -H). Play-level become: true escalates to
+# root; become: false alone is not enough when ansible_user is root or
+# when AAP privilege-escalation defaults leave HOME=/root -- mysql then
+# falls back to root@localhost with no password (ERROR 1045). Match the
+# setup role: become_user ADM with -H so ~/.mylogin.cnf is readable.
+# adm_username must be present (job template extra_vars when launched
+# from AAP; demo_variables.yml for standalone CLI).
+#
+# Also require "mysqld is alive" in stdout: mysqladmin ping can return
+# rc 0 on Access denied because a server error packet still proves the
+# daemon is up (false positive that previously masked the HOME mismatch).
+- name: Wait for the login-path connection to accept queries
+  ansible.builtin.command:
+    cmd: "mysqladmin --login-path={{ db_login_path }} ping"
+  become: true
+  become_user: "{{ adm_username }}"
+  become_flags: "-H"
+  register: db_ping
+  until:
+    - db_ping.rc == 0
+    - "'mysqld is alive' in db_ping.stdout"
+  retries: "{{ db_check_retries }}"
+  delay: "{{ db_check_delay }}"
+  changed_when: false
+  tags: [db, start, verify]
+
+# SHOW REPLICA STATUS is the MySQL 8.0.22+ documented terminology
+# ("From MySQL 8.0.22, use SHOW REPLICA STATUS in place of SHOW SLAVE
+# STATUS, which is deprecated from that release" --
+# https://dev.mysql.com/doc/refman/8.0/en/show-replica-status.html).
+# Percona Server 8.0 is well past that release, so the modern synonym
+# is used here, per the documented methodology, rather than the
+# legacy-terminology manual runbook wording.
+- name: Read replication status via the configured login path
+  ansible.builtin.command:
+    cmd: >-
+      mysql --login-path={{ db_login_path }}
+      -e "SHOW REPLICA STATUS\G"
+  become: true
+  become_user: "{{ adm_username }}"
+  become_flags: "-H"
+  register: db_replica_status
+  changed_when: false
+  tags: [db, verify]
+
+- name: Validate that replication threads are running
+  ansible.builtin.assert:
+    that:
+      - "'Replica_IO_Running: Yes' in db_replica_status.stdout"
+      - "'Replica_SQL_Running: Yes' in db_replica_status.stdout"
+    fail_msg: >-
+      Replication did not re-establish on
+      {{ db_companion_host | default(inventory_hostname) }} after reboot.
+      Replica_IO_Running/Replica_SQL_Running are not both Yes --
+      see the captured SHOW REPLICA STATUS output in a previous task for
+      Last_IO_Error/Last_SQL_Error details before retrying.
+  tags: [db, verify]

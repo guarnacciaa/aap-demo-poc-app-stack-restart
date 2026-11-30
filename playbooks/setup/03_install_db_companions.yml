@@ -1,0 +1,18 @@
+# Description: Lab setup step 03 -- install Percona Server on DB companions
+# and configure circular async replication so restart verification passes.
+---
+- name: Install and replicate Percona Server companions
+  hosts: "{{ target_site }}_{{ target_vertical }}_db"
+  become: true
+  gather_facts: true
+  collections:
+    - ansible.builtin
+  vars_files:
+    - ../../vault.yml
+    - ../../group_vars/all/demo_variables.yml
+  roles:
+    # Path relative to this playbook so AAP resolves roles/ without a committed ansible.cfg.
+    - role: "{{ playbook_dir }}/../../roles/appstack_percona_companion"
+      tags:
+        - setup
+        - db

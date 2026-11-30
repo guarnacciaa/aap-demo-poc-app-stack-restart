@@ -1,0 +1,31 @@
+---
+# Waits for the app host to come back after the concurrent reboot
+# triggered in trigger_reboot.yml, then verifies the application stack is
+# healthy before the orchestrating playbook moves on to the next pair.
+- name: Wait for the app host to come back after reboot
+  ansible.builtin.wait_for_connection:
+    delay: "{{ appstack_reboot_delay }}"
+    timeout: "{{ appstack_reboot_timeout }}"
+  tags: [appstack, verify]
+
+- name: Re-gather facts after reboot
+  ansible.builtin.setup:
+  tags: [appstack, verify]
+
+- name: Ensure application services are running, in reverse dependency order
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+  loop: "{{ appstack_services | reverse | list }}"
+  tags: [appstack, verify]
+
+- name: Wait for the local application health check to succeed
+  ansible.builtin.uri:
+    url: "http://localhost:{{ appstack_health_check_port }}{{ appstack_health_check_path }}"
+    status_code: 200
+    timeout: 5
+  register: appstack_health
+  until: appstack_health.status | default(0) == 200
+  retries: "{{ appstack_health_check_retries }}"
+  delay: "{{ appstack_health_check_delay }}"
+  tags: [appstack, verify]

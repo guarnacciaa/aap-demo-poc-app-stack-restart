@@ -1,0 +1,169 @@
+# Description: Apply AAP Configuration as Code for the Vertical Application
+# Stack Restart PoC. Builds Controller hosts/groups (and local inventory.yml)
+# from appstack_hosts in demo_variables.yml. When demo_manage_infrastructure
+# is true, also merges lab setup/teardown job and workflow templates from
+# *_infra.yml files.
+---
+- name: Apply Vertical Application Stack Restart configuration to AAP
+  hosts: localhost
+  gather_facts: false
+  collections:
+    - infra.aap_configuration
+    - ansible.controller
+    - ansible.builtin
+  vars_files:
+    - ../vault.yml
+    - ../group_vars/all/demo_variables.yml
+
+  pre_tasks:
+    - name: Validate always-required variables
+      ansible.builtin.assert:
+        that:
+          - aap_hostname is defined
+          - aap_hostname != "CHANGE_ME"
+          - demo_project_scm_url is defined
+          - demo_project_scm_url != "CHANGE_ME_GIT_REPO_URL"
+          - aap_username is defined
+          - aap_password is defined
+          - adm_username is defined
+          - adm_username != "CHANGE_ME_ADM_USERNAME"
+          - demo_manage_infrastructure is defined
+          # ADM Machine credential: password (default) or SSH private key.
+          - >-
+            (vault_adm_password is defined and vault_adm_password != 'CHANGE_ME')
+            or (vault_adm_ssh_private_key is defined
+                and (vault_adm_ssh_private_key | string | trim) != ''
+                and ('CHANGE_ME' not in (vault_adm_ssh_private_key | string)))
+        fail_msg: >-
+          Configure aap_hostname, demo_project_scm_url, and adm_username in
+          demo_variables.yml, and controller credentials plus ADM password
+          (vault_adm_password, default) or SSH key (vault_adm_ssh_private_key)
+          in vault.yml, before running CasC.
+
+    - name: Validate lab/dev-only secrets when managing infrastructure
+      ansible.builtin.assert:
+        that:
+          - vault_appstack_db_root_password is defined
+          - vault_appstack_db_root_password != "CHANGE_ME"
+          - vault_appstack_db_repl_password is defined
+          - vault_appstack_db_repl_password != "CHANGE_ME"
+          - vault_appstack_login_path_password is defined
+          - vault_appstack_login_path_password != "CHANGE_ME"
+        fail_msg: >-
+          Lab/dev mode requires appstack DB vault secrets. Set
+          demo_manage_infrastructure to false for customer/PoC mode against
+          pre-existing infrastructure.
+      when: demo_manage_infrastructure | default(true) | bool
+
+    - name: Validate appstack_hosts map is present
+      ansible.builtin.assert:
+        that:
+          - appstack_hosts is defined
+          - appstack_hosts is mapping
+          - appstack_hosts.pa is defined
+          - appstack_hosts.pa.ext is defined
+          - appstack_hosts.pa.ext.app is defined
+          - appstack_hosts.pa.ext.db is defined
+        fail_msg: >-
+          Define appstack_hosts (pa/pb x ext/int x app|db) in
+          demo_variables.yml. This map is the single source of truth for
+          managed hosts.
+
+    - name: Validate lab pa.ext host FQDNs are set
+      ansible.builtin.assert:
+        that:
+          - appstack_hosts.pa.ext.app | length >= 2
+          - appstack_hosts.pa.ext.db | length >= 2
+          - not (appstack_hosts.pa.ext.app[0].hostname | string).startswith('CHANGE_ME')
+          - not (appstack_hosts.pa.ext.app[1].hostname | string).startswith('CHANGE_ME')
+          - not (appstack_hosts.pa.ext.db[0] | string).startswith('CHANGE_ME')
+          - not (appstack_hosts.pa.ext.db[1] | string).startswith('CHANGE_ME')
+          - appstack_hosts.pa.ext.app[0].db_companion == appstack_hosts.pa.ext.db[0]
+          - appstack_hosts.pa.ext.app[1].db_companion == appstack_hosts.pa.ext.db[1]
+        fail_msg: >-
+          Lab/dev mode requires four real FQDNs under appstack_hosts.pa.ext
+          (2 app + 2 db) with matching db_companion pairing. Set
+          demo_manage_infrastructure to false for customer/PoC mode, or fill
+          the pa.ext hostnames in demo_variables.yml.
+      when: demo_manage_infrastructure | default(true) | bool
+
+    - name: Build Controller hosts/groups and local inventory.yml from appstack_hosts
+      ansible.builtin.include_tasks:
+        file: tasks/build_appstack_inventory.yml
+
+    - name: Require at least one non-placeholder host in appstack_hosts
+      ansible.builtin.assert:
+        that:
+          - controller_hosts | length > 0
+        fail_msg: >-
+          Every hostname in appstack_hosts still starts with CHANGE_ME.
+          Replace at least one site/vertical's FQDNs in demo_variables.yml
+          before applying CasC.
+
+    - name: Load lab infrastructure CasC slices
+      ansible.builtin.include_vars:
+        file: "{{ item }}"
+      loop:
+        - ../group_vars/all/job_templates_infra.yml
+        - ../group_vars/all/workflow_templates_infra.yml
+      when: demo_manage_infrastructure | default(true) | bool
+
+    - name: Merge lab infrastructure job templates into controller_templates
+      ansible.builtin.set_fact:
+        controller_templates: "{{ controller_templates + (controller_templates_infra | default([])) }}"
+      when: demo_manage_infrastructure | default(true) | bool
+
+    - name: Merge lab infrastructure workflows into controller_workflows
+      ansible.builtin.set_fact:
+        controller_workflows: "{{ controller_workflows + (controller_workflows_infra | default([])) }}"
+      when: demo_manage_infrastructure | default(true) | bool
+
+    # Controller rejects job templates whose playbook path is missing from
+    # the Project's current SCM checkout ("Playbook not found for project").
+    # scm_update_on_launch only syncs when a job launches -- not at CasC
+    # apply time -- so a newly pushed playbook (e.g. healthcheck/) is
+    # invisible until an explicit project update runs first. Ignore errors
+    # on first apply when the Project object does not exist yet; dispatch
+    # creates it (and Controller performs an initial SCM sync) afterward.
+    - name: Sync project so new playbook paths are visible before JT create
+      ansible.controller.project_update:
+        name: "{{ demo_project_name }}"
+        organization: "{{ demo_organization_name }}"
+        wait: true
+        timeout: 300
+        controller_host: "https://{{ aap_hostname }}"
+        controller_username: "{{ aap_username }}"
+        controller_password: "{{ aap_password }}"
+        validate_certs: "{{ aap_validate_certs }}"
+      register: demo_project_pre_sync
+      failed_when: false
+      tags:
+        - always
+        - projects
+        - job_templates
+
+    - name: Report skipped project sync when the Project is not created yet
+      ansible.builtin.debug:
+        msg: >-
+          Project "{{ demo_project_name }}" was not updated
+          ({{ demo_project_pre_sync.msg | default('not found or sync skipped') }}).
+          Continuing; dispatch will create it on first apply.
+      when: demo_project_pre_sync is failed
+        or (demo_project_pre_sync.failed | default(false))
+      tags:
+        - always
+        - projects
+        - job_templates
+
+  roles:
+    # NOTE: infra.aap_configuration is validated content (not certified).
+    - role: infra.aap_configuration.dispatch
+      tags:
+        - all
+        - organizations
+        - credentials
+        - inventories
+        - projects
+        - labels
+        - job_templates
+        - workflow_job_templates

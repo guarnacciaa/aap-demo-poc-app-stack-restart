@@ -1,0 +1,6 @@
+---
+appstack_db_root_password: CHANGE_ME
+appstack_db_repl_user: repl
+appstack_db_repl_password: CHANGE_ME
+appstack_server_package: percona-server-server
+appstack_release_rpm_url: https://repo.percona.com/yum/percona-release-latest.noarch.rpm

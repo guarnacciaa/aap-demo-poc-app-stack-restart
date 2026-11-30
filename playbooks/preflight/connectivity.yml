@@ -1,0 +1,13 @@
+# Description: Preflight check -- confirms every app and db host in the
+# selected site/vertical is reachable over SSH before a restart is
+# attempted. Strictly read-only; fails fast on the first unreachable host.
+---
+- name: "Preflight: host connectivity"
+  hosts: "{{ target_site }}_{{ target_vertical }}_app,{{ target_site }}_{{ target_vertical }}_db"
+  gather_facts: false
+  collections:
+    - ansible.builtin
+
+  tasks:
+    - name: Ping every targeted host
+      ansible.builtin.ping:

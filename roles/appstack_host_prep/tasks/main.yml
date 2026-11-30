@@ -1,0 +1,55 @@
+---
+- name: Assert the host is RHEL-family with a supported major version
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'RedHat'
+      - ansible_facts['distribution_major_version'] in appstack_supported_os_major_versions
+    fail_msg: >-
+      Lab setup supports RHEL 8 and RHEL 9 only (Percona Server 8.0 does not
+      support RHEL 10). Host {{ inventory_hostname }} reports
+      {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}.
+  tags:
+    - appstack_host_prep
+
+- name: Disable the AppStream mysql module on EL8
+  ansible.builtin.command:
+    cmd: dnf module disable mysql -y
+  register: _disable_mysql_module
+  changed_when: "'Nothing to do' not in _disable_mysql_module.stdout"
+  when: ansible_facts['distribution_major_version'] == '8'
+  tags:
+    - appstack_host_prep
+
+- name: Ensure firewalld is installed
+  ansible.builtin.dnf:
+    name: firewalld
+    state: present
+  tags:
+    - appstack_host_prep
+
+- name: Ensure firewalld is started and enabled
+  ansible.builtin.service:
+    name: firewalld
+    state: started
+    enabled: true
+  tags:
+    - appstack_host_prep
+
+- name: Open application and MySQL ports in firewalld
+  ansible.posix.firewalld:
+    port: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ appstack_firewall_ports }}"
+  tags:
+    - appstack_host_prep
+
+- name: Allow nginx to use the httpd_t network SELinux boolean when available
+  ansible.posix.seboolean:
+    name: httpd_can_network_connect
+    state: true
+    persistent: true
+  failed_when: false
+  tags:
+    - appstack_host_prep

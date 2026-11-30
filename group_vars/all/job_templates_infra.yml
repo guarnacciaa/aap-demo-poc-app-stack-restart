@@ -1,0 +1,254 @@
+---
+# Lab/dev-only job templates. Variable name MUST be controller_templates_infra
+# so automatic group_vars loading does not merge these into the base list.
+#
+# vault.yml / demo_variables.yml are gitignored and never reach AAP job
+# runs. Every value a setup/teardown playbook reads at runtime must be
+# baked into that template's extra_vars below (resolved at aap_config.yml
+# apply time). ADM SSH auth is delivered via the Machine credential, not
+# extra_vars.
+controller_templates_infra:
+  - name: "Setup - Host Prep"
+    organization: "{{ demo_organization_name }}"
+    inventory: "{{ demo_inventory_name }}"
+    project: "{{ demo_project_name }}"
+    playbook: playbooks/setup/01_host_prep.yml
+    credentials:
+      - "ADM Account - Vertical Stack Restart"
+    labels:
+      - "{{ demo_label_name }}"
+    survey_enabled: true
+    survey_spec:
+      name: "Target site and vertical"
+      description: "Select which site (PA/PB) and vertical (EXT/INT) this run targets."
+      spec:
+        - question_name: "Target site"
+          variable: "target_site"
+          type: "multiplechoice"
+          choices: [pa, pb]
+          default: pa
+          required: true
+        - question_name: "Target vertical"
+          variable: "target_vertical"
+          type: "multiplechoice"
+          choices: [ext, int]
+          default: ext
+          required: true
+    extra_vars:
+      demo_no_log: "{{ demo_no_log }}"
+      demo_manage_infrastructure: "{{ demo_manage_infrastructure }}"
+      appstack_firewall_ports: "{{ appstack_firewall_ports }}"
+    state: present
+
+  - name: "Setup - Install Nginx PHP"
+    organization: "{{ demo_organization_name }}"
+    inventory: "{{ demo_inventory_name }}"
+    project: "{{ demo_project_name }}"
+    playbook: playbooks/setup/02_install_nginx_php.yml
+    credentials:
+      - "ADM Account - Vertical Stack Restart"
+    labels:
+      - "{{ demo_label_name }}"
+    survey_enabled: true
+    survey_spec:
+      name: "Target site and vertical"
+      description: "Select which site (PA/PB) and vertical (EXT/INT) this run targets."
+      spec:
+        - question_name: "Target site"
+          variable: "target_site"
+          type: "multiplechoice"
+          choices: [pa, pb]
+          default: pa
+          required: true
+        - question_name: "Target vertical"
+          variable: "target_vertical"
+          type: "multiplechoice"
+          choices: [ext, int]
+          default: ext
+          required: true
+    extra_vars:
+      demo_no_log: "{{ demo_no_log }}"
+      demo_manage_infrastructure: "{{ demo_manage_infrastructure }}"
+      appstack_health_check_path: "{{ appstack_health_check_path }}"
+      appstack_web_root: "{{ appstack_web_root }}"
+      appstack_services: "{{ appstack_services }}"
+    state: present
+
+  - name: "Setup - Install DB Companions"
+    organization: "{{ demo_organization_name }}"
+    inventory: "{{ demo_inventory_name }}"
+    project: "{{ demo_project_name }}"
+    playbook: playbooks/setup/03_install_db_companions.yml
+    credentials:
+      - "ADM Account - Vertical Stack Restart"
+    labels:
+      - "{{ demo_label_name }}"
+    survey_enabled: true
+    survey_spec:
+      name: "Target site and vertical"
+      description: "Select which site (PA/PB) and vertical (EXT/INT) this run targets."
+      spec:
+        - question_name: "Target site"
+          variable: "target_site"
+          type: "multiplechoice"
+          choices: [pa, pb]
+          default: pa
+          required: true
+        - question_name: "Target vertical"
+          variable: "target_vertical"
+          type: "multiplechoice"
+          choices: [ext, int]
+          default: ext
+          required: true
+    extra_vars:
+      demo_no_log: "{{ demo_no_log }}"
+      demo_manage_infrastructure: "{{ demo_manage_infrastructure }}"
+      appstack_db_root_password: "{{ appstack_db_root_password }}"
+      appstack_db_repl_password: "{{ appstack_db_repl_password }}"
+      appstack_db_repl_user: "{{ appstack_db_repl_user }}"
+    state: present
+
+  - name: "Setup - Configure Login Path"
+    organization: "{{ demo_organization_name }}"
+    inventory: "{{ demo_inventory_name }}"
+    project: "{{ demo_project_name }}"
+    playbook: playbooks/setup/04_configure_login_path.yml
+    credentials:
+      - "ADM Account - Vertical Stack Restart"
+    labels:
+      - "{{ demo_label_name }}"
+    survey_enabled: true
+    survey_spec:
+      name: "Target site and vertical"
+      description: "Select which site (PA/PB) and vertical (EXT/INT) this run targets."
+      spec:
+        - question_name: "Target site"
+          variable: "target_site"
+          type: "multiplechoice"
+          choices: [pa, pb]
+          default: pa
+          required: true
+        - question_name: "Target vertical"
+          variable: "target_vertical"
+          type: "multiplechoice"
+          choices: [ext, int]
+          default: ext
+          required: true
+    extra_vars:
+      demo_no_log: "{{ demo_no_log }}"
+      demo_manage_infrastructure: "{{ demo_manage_infrastructure }}"
+      appstack_login_path_user: "{{ appstack_login_path_user }}"
+      appstack_login_path_password: "{{ appstack_login_path_password }}"
+      appstack_db_root_password: "{{ appstack_db_root_password }}"
+      appstack_login_path_by_host: "{{ appstack_login_path_by_host }}"
+      adm_username: "{{ adm_username }}"
+    state: present
+
+  - name: "Teardown - App"
+    organization: "{{ demo_organization_name }}"
+    inventory: "{{ demo_inventory_name }}"
+    project: "{{ demo_project_name }}"
+    playbook: playbooks/teardown/01_teardown_app.yml
+    credentials:
+      - "ADM Account - Vertical Stack Restart"
+    labels:
+      - "{{ demo_label_name }}"
+    survey_enabled: true
+    survey_spec:
+      name: "Confirm teardown"
+      description: "Confirm site/vertical and teardown before removing lab packages and firewall openings."
+      spec:
+        - question_name: "Target site"
+          variable: "target_site"
+          type: "multiplechoice"
+          choices: [pa, pb]
+          default: pa
+          required: true
+        - question_name: "Target vertical"
+          variable: "target_vertical"
+          type: "multiplechoice"
+          choices: [ext, int]
+          default: ext
+          required: true
+        - question_name: "Confirm teardown"
+          variable: "demo_teardown_confirm"
+          type: "multiplechoice"
+          choices: ["true", "false"]
+          default: "false"
+          required: true
+    extra_vars:
+      demo_no_log: "{{ demo_no_log }}"
+    state: present
+
+  - name: "Teardown - DB"
+    organization: "{{ demo_organization_name }}"
+    inventory: "{{ demo_inventory_name }}"
+    project: "{{ demo_project_name }}"
+    playbook: playbooks/teardown/02_teardown_db.yml
+    credentials:
+      - "ADM Account - Vertical Stack Restart"
+    labels:
+      - "{{ demo_label_name }}"
+    survey_enabled: true
+    survey_spec:
+      name: "Confirm teardown"
+      description: "Confirm site/vertical and teardown before removing lab packages and firewall openings."
+      spec:
+        - question_name: "Target site"
+          variable: "target_site"
+          type: "multiplechoice"
+          choices: [pa, pb]
+          default: pa
+          required: true
+        - question_name: "Target vertical"
+          variable: "target_vertical"
+          type: "multiplechoice"
+          choices: [ext, int]
+          default: ext
+          required: true
+        - question_name: "Confirm teardown"
+          variable: "demo_teardown_confirm"
+          type: "multiplechoice"
+          choices: ["true", "false"]
+          default: "false"
+          required: true
+    extra_vars:
+      demo_no_log: "{{ demo_no_log }}"
+    state: present
+
+  - name: "Teardown - Host Prep"
+    organization: "{{ demo_organization_name }}"
+    inventory: "{{ demo_inventory_name }}"
+    project: "{{ demo_project_name }}"
+    playbook: playbooks/teardown/03_teardown_host_prep.yml
+    credentials:
+      - "ADM Account - Vertical Stack Restart"
+    labels:
+      - "{{ demo_label_name }}"
+    survey_enabled: true
+    survey_spec:
+      name: "Confirm teardown"
+      description: "Confirm site/vertical and teardown before removing lab packages and firewall openings."
+      spec:
+        - question_name: "Target site"
+          variable: "target_site"
+          type: "multiplechoice"
+          choices: [pa, pb]
+          default: pa
+          required: true
+        - question_name: "Target vertical"
+          variable: "target_vertical"
+          type: "multiplechoice"
+          choices: [ext, int]
+          default: ext
+          required: true
+        - question_name: "Confirm teardown"
+          variable: "demo_teardown_confirm"
+          type: "multiplechoice"
+          choices: ["true", "false"]
+          default: "false"
+          required: true
+    extra_vars:
+      demo_no_log: "{{ demo_no_log }}"
+      appstack_firewall_ports: "{{ appstack_firewall_ports }}"
+    state: present

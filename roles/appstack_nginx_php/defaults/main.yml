@@ -1,0 +1,11 @@
+---
+appstack_health_check_path: /health
+appstack_web_root: /usr/share/nginx/html
+appstack_services:
+  - nginx
+  - php-fpm
+appstack_packages:
+  - nginx
+  - php-fpm
+  - php-cli
+  - php-mysqlnd

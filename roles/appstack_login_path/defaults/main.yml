@@ -1,0 +1,13 @@
+---
+appstack_login_path_user: adm
+appstack_login_path_password: CHANGE_ME
+appstack_db_root_password: CHANGE_ME
+# Optional FQDN -> login-path map from demo_variables.yml. Hosts omitted
+# (or empty map) keep the stock convention: short hostname with trailing
+# digits stripped (e.g. pa-ext-db1.example.com -> pa-ext-db).
+appstack_login_path_by_host: {}
+appstack_login_path_name: >-
+  {{ (appstack_login_path_by_host | default({})).get(
+       inventory_hostname,
+       (inventory_hostname.split('.')[0]) | regex_replace('[0-9]+$', '')
+     ) }}
