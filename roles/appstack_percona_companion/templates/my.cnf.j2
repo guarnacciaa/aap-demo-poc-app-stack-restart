@@ -1,7 +1,7 @@
 # Managed by Ansible (appstack_percona_companion).
 [mysqld]
 datadir=/var/lib/mysql
-socket=/var/lib/mysql/mysql.sock
+socket={{ db_mysql_socket }}
 pid-file=/var/run/mysqld/mysqld.pid
 log-error=/var/log/mysqld.log
 bind-address=0.0.0.0
@@ -15,4 +15,4 @@ enforce_gtid_consistency=ON
 log_replica_updates=ON
 
 [client]
-socket=/var/lib/mysql/mysql.sock
+socket={{ db_mysql_socket }}

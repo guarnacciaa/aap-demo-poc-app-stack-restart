@@ -169,6 +169,24 @@ appstack_login_path_by_host: {}
 #   pa-ext-db1.example.com: custom-ext-db-path
 #   pa-int-db1.example.com: custom-int-db-path
 
+# [ALWAYS REQUIRED]
+# Unix socket the local mysql/mysqladmin client must use. A host my.cnf
+# [client] socket (for example /var/lib/mysql/mysql-example.sock) is
+# otherwise picked up automatically, and the client fails with
+# "Can't connect to local MySQL server through socket" when that path is
+# not the one mysqld is listening on. appstack_mysql_socket is the
+# environment-wide value. Optional appstack_mysql_socket_by_host overrides
+# it per DB FQDN, same keying as appstack_login_path_by_host. An empty map
+# keeps appstack_mysql_socket for every host. Re-run aap_config.yml after
+# changing either value so job template extra_vars update.
+appstack_mysql_socket: /var/lib/mysql/mysql.sock
+appstack_mysql_socket_by_host: {}
+# Example:
+# appstack_mysql_socket: /var/lib/mysql/mysql-example.sock
+# appstack_mysql_socket_by_host:
+#   pa-ext-db1.example.com: /var/lib/mysql/mysql-example.sock
+#   pa-int-db1.example.com: /var/lib/mysql/mysql.sock
+
 # ----------------------------------------------------------------------------
 # Setup variables (playbooks/setup/) -- [LAB/DEV ONLY]
 # ----------------------------------------------------------------------------

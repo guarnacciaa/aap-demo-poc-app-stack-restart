@@ -1,4 +1,14 @@
 ---
+# Unix socket written into my.cnf and passed to mysql --socket.
+# appstack_mysql_socket_by_host overrides per DB FQDN (same keying as the
+# login-path map). See group_vars/all/demo_variables.yml.example.
+appstack_mysql_socket: /var/lib/mysql/mysql.sock
+appstack_mysql_socket_by_host: {}
+db_mysql_socket: >-
+  {{ (appstack_mysql_socket_by_host | default({})).get(
+       inventory_hostname,
+       appstack_mysql_socket | default('/var/lib/mysql/mysql.sock')
+     ) }}
 appstack_db_root_password: CHANGE_ME
 appstack_db_repl_user: repl
 appstack_db_repl_password: CHANGE_ME

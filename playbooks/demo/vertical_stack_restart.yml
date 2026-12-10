@@ -97,14 +97,19 @@
         tasks_from: wait_and_verify.yml
         apply:
           delegate_to: "{{ db_companion_host }}"
-      # Role default derives login-path from inventory_hostname, which stays
-      # the app host under delegate_to -- resolve from the paired DB FQDN
-      # (optional appstack_login_path_by_host override, else hostname convention).
+      # Role default derives login-path and socket from inventory_hostname,
+      # which stays the app host under delegate_to -- resolve both from the
+      # paired DB FQDN (optional by-host maps, else the usual defaults).
       vars:
         db_login_path: >-
           {{ (appstack_login_path_by_host | default({})).get(
                db_companion_host,
                (db_companion_host.split('.')[0]) | regex_replace('[0-9]+$', '')
+             ) }}
+        db_mysql_socket: >-
+          {{ (appstack_mysql_socket_by_host | default({})).get(
+               db_companion_host,
+               appstack_mysql_socket | default('/var/lib/mysql/mysql.sock')
              ) }}
 
     - name: Wait for the app host to come back and verify it is healthy

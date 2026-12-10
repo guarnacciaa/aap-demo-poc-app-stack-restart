@@ -11,7 +11,7 @@
 - name: Ensure the automation MySQL user exists with required grants
   ansible.builtin.shell: |
     set -o pipefail
-    mysql -uroot -p'{{ appstack_db_root_password }}' <<SQL
+    mysql --socket={{ db_mysql_socket }} -uroot -p'{{ appstack_db_root_password }}' <<SQL
     CREATE USER IF NOT EXISTS '{{ appstack_login_path_user }}'@'localhost'
       IDENTIFIED BY '{{ appstack_login_path_password }}';
     ALTER USER '{{ appstack_login_path_user }}'@'localhost'
@@ -53,6 +53,7 @@
       mysql_config_editor set
       --login-path={{ appstack_login_path_name }}
       --host=localhost
+      --socket={{ db_mysql_socket }}
       --user={{ appstack_login_path_user }}
       --password
     responses:
@@ -67,7 +68,7 @@
 
 - name: Verify mysqladmin ping via the new login-path
   ansible.builtin.command:
-    cmd: "mysqladmin --login-path={{ appstack_login_path_name }} ping"
+    cmd: "mysqladmin --login-path={{ appstack_login_path_name }} --socket={{ db_mysql_socket }} ping"
   become: true
   become_user: "{{ adm_username | default('root') }}"
   become_flags: "-H"

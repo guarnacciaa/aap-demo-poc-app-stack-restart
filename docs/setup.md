@@ -54,6 +54,7 @@ edit it by hand).
 | 7 | Health-check path | `appstack_health_check_path` (default `/health`) | Always |
 | 8 | DB companion systemd unit (INT / EXT) | `appstack_int_db_service_name`, `appstack_ext_db_service_name` | Always (default `mysqld`) |
 | 9 | Login-path name overrides (optional) | `appstack_login_path_by_host` (FQDN → name; empty = hostname convention) | Always |
+| 10 | MySQL client socket | `appstack_mysql_socket` (environment default) and optional `appstack_mysql_socket_by_host` (DB FQDN → path; empty = the default) | Always |
 
 ## Installing dependencies
 
@@ -75,8 +76,10 @@ ansible-vault encrypt vault.yml
 # Edit demo_variables.yml: aap_hostname, demo_project_scm_url, adm_username,
 # demo_manage_infrastructure, appstack_hosts (lab: fill pa.ext FQDNs), and
 # appstack_int_db_service_name / appstack_ext_db_service_name when INT and
-# EXT use different MySQL systemd units, and appstack_login_path_by_host
-# when login-path names are non-standard.
+# EXT use different MySQL systemd units, appstack_login_path_by_host
+# when login-path names are non-standard, and appstack_mysql_socket
+# (plus appstack_mysql_socket_by_host) when the Unix socket is not
+# /var/lib/mysql/mysql.sock.
 # inventory.yml is generated from appstack_hosts by aap_config.yml (or
 # playbooks/generate_local_inventory.yml) -- do not edit it by hand.
 

@@ -23,7 +23,7 @@
 # daemon is up (false positive that previously masked the HOME mismatch).
 - name: Wait for the login-path connection to accept queries
   ansible.builtin.command:
-    cmd: "mysqladmin --login-path={{ db_login_path }} ping"
+    cmd: "mysqladmin --login-path={{ db_login_path }} --socket={{ db_mysql_socket }} ping"
   become: true
   become_user: "{{ adm_username }}"
   become_flags: "-H"
@@ -46,8 +46,8 @@
 - name: Read replication status via the configured login path
   ansible.builtin.command:
     cmd: >-
-      mysql --login-path={{ db_login_path }}
-      -e "SHOW REPLICA STATUS\G"
+          mysql --login-path={{ db_login_path }} --socket={{ db_mysql_socket }}
+          -e "SHOW REPLICA STATUS\G"
   become: true
   become_user: "{{ adm_username }}"
   become_flags: "-H"

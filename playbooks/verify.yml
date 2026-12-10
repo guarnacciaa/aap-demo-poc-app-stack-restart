@@ -108,6 +108,11 @@
            inventory_hostname,
            (inventory_hostname.split('.')[0]) | regex_replace('[0-9]+$', '')
          ) }}
+    db_mysql_socket: >-
+      {{ (appstack_mysql_socket_by_host | default({})).get(
+           inventory_hostname,
+           appstack_mysql_socket | default('/var/lib/mysql/mysql.sock')
+         ) }}
     db_service_name: >-
       {{ appstack_int_db_service_name
          if (target_vertical | default('ext') | lower) == 'int'
@@ -130,7 +135,7 @@
       # citation. become_user ADM + -H so mysql reads ADM ~/.mylogin.cnf.
       ansible.builtin.command:
         cmd: >-
-          mysql --login-path={{ db_login_path }}
+          mysql --login-path={{ db_login_path }} --socket={{ db_mysql_socket }}
           -e "SHOW REPLICA STATUS\G"
       become: true
       become_user: "{{ adm_username }}"

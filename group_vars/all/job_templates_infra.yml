@@ -106,6 +106,8 @@ controller_templates_infra:
       appstack_db_root_password: "{{ appstack_db_root_password }}"
       appstack_db_repl_password: "{{ appstack_db_repl_password }}"
       appstack_db_repl_user: "{{ appstack_db_repl_user }}"
+      appstack_mysql_socket: "{{ appstack_mysql_socket }}"
+      appstack_mysql_socket_by_host: "{{ appstack_mysql_socket_by_host }}"
     state: present
 
   - name: "Setup - Configure Login Path"
@@ -141,6 +143,8 @@ controller_templates_infra:
       appstack_login_path_password: "{{ appstack_login_path_password }}"
       appstack_db_root_password: "{{ appstack_db_root_password }}"
       appstack_login_path_by_host: "{{ appstack_login_path_by_host }}"
+      appstack_mysql_socket: "{{ appstack_mysql_socket }}"
+      appstack_mysql_socket_by_host: "{{ appstack_mysql_socket_by_host }}"
       adm_username: "{{ adm_username }}"
     state: present
 

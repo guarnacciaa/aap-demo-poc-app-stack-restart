@@ -65,6 +65,11 @@
            inventory_hostname,
            (inventory_hostname.split('.')[0]) | regex_replace('[0-9]+$', '')
          ) }}
+    db_mysql_socket: >-
+      {{ (appstack_mysql_socket_by_host | default({})).get(
+           inventory_hostname,
+           appstack_mysql_socket | default('/var/lib/mysql/mysql.sock')
+         ) }}
     # Resolve the vertical-specific unit (baked into JT extra_vars from
     # demo_variables.yml). Same expression as db_companion_restart defaults.
     db_service_name: >-
@@ -92,7 +97,7 @@
     # Match roles/appstack_login_path: ~/.mylogin.cnf is owned by ADM.
     - name: Ping MySQL via the configured login path
       ansible.builtin.command:
-        cmd: "mysqladmin --login-path={{ db_login_path }} ping"
+        cmd: "mysqladmin --login-path={{ db_login_path }} --socket={{ db_mysql_socket }} ping"
       become: true
       become_user: "{{ adm_username }}"
       become_flags: "-H"
@@ -106,7 +111,7 @@
     - name: Read replication status via the configured login path
       ansible.builtin.command:
         cmd: >-
-          mysql --login-path={{ db_login_path }}
+          mysql --login-path={{ db_login_path }} --socket={{ db_mysql_socket }}
           -e "SHOW REPLICA STATUS\G"
       become: true
       become_user: "{{ adm_username }}"

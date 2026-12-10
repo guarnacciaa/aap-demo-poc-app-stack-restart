@@ -58,8 +58,8 @@ over their indicative, as-given commands.
 | App service state | `systemctl status nginx php-fpm` on the app host | Both `active (running)` |
 | App health endpoint | `curl -f http://localhost/health` on the app host | HTTP 200 |
 | DB service state | `systemctl status mysqld` on the db host | `active (running)` |
-| Replication health | `mysql --login-path=<host-minus-number> -e "SHOW REPLICA STATUS\G"` on the db host | `Replica_IO_Running: Yes`, `Replica_SQL_Running: Yes` |
-| Login path reachability | `mysqladmin --login-path=<host-minus-number> ping` on the db host | `mysqld is alive` |
+| Replication health | `mysql --login-path=<host-minus-number> --socket=<appstack_mysql_socket> -e "SHOW REPLICA STATUS\G"` on the db host | `Replica_IO_Running: Yes`, `Replica_SQL_Running: Yes` |
+| Login path reachability | `mysqladmin --login-path=<host-minus-number> --socket=<appstack_mysql_socket> ping` on the db host | `mysqld is alive` |
 
 ## References
 

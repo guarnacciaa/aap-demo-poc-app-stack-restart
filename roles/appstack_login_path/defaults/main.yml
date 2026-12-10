@@ -11,3 +11,14 @@ appstack_login_path_name: >-
        inventory_hostname,
        (inventory_hostname.split('.')[0]) | regex_replace('[0-9]+$', '')
      ) }}
+# Unix socket for local mysql/mysqladmin. appstack_mysql_socket is the
+# environment default; appstack_mysql_socket_by_host overrides per DB FQDN
+# (same keying as appstack_login_path_by_host). Passed as --socket so a
+# [client] socket in the host my.cnf cannot redirect the client.
+appstack_mysql_socket: /var/lib/mysql/mysql.sock
+appstack_mysql_socket_by_host: {}
+db_mysql_socket: >-
+  {{ (appstack_mysql_socket_by_host | default({})).get(
+       inventory_hostname,
+       appstack_mysql_socket | default('/var/lib/mysql/mysql.sock')
+     ) }}

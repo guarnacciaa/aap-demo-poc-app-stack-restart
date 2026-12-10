@@ -16,6 +16,16 @@ db_login_path: >-
        inventory_hostname,
        (inventory_hostname.split('.')[0]) | regex_replace('[0-9]+$', '')
      ) }}
+# When this role is included with apply.delegate_to from an app host,
+# inventory_hostname stays the app host -- the playbook must override
+# db_mysql_socket from db_companion_host (same as db_login_path).
+appstack_mysql_socket: /var/lib/mysql/mysql.sock
+appstack_mysql_socket_by_host: {}
+db_mysql_socket: >-
+  {{ (appstack_mysql_socket_by_host | default({})).get(
+       inventory_hostname,
+       appstack_mysql_socket | default('/var/lib/mysql/mysql.sock')
+     ) }}
 
 # OS account that owns ~/.mylogin.cnf (written by appstack_login_path).
 # Required by verify_replication.yml become_user; bake into JT extra_vars

@@ -3,6 +3,10 @@
 # hostname minus trailing number) resolves and authenticates on every db
 # host in the selected site/vertical, before a restart is attempted.
 # Strictly read-only.
+#
+# --socket is explicit (appstack_mysql_socket_by_host, else
+# appstack_mysql_socket). A [client] socket in the host my.cnf would
+# otherwise win and mysqladmin tries a path mysqld is not listening on.
 ---
 - name: "Preflight: MySQL login path"
   hosts: "{{ target_site }}_{{ target_vertical }}_db"
@@ -16,6 +20,11 @@
            inventory_hostname,
            (inventory_hostname.split('.')[0]) | regex_replace('[0-9]+$', '')
          ) }}
+    db_mysql_socket: >-
+      {{ (appstack_mysql_socket_by_host | default({})).get(
+           inventory_hostname,
+           appstack_mysql_socket | default('/var/lib/mysql/mysql.sock')
+         ) }}
 
   tasks:
     # ~/.mylogin.cnf lives in the ADM account home (see
@@ -24,7 +33,7 @@
     # adm_username comes from job template extra_vars under AAP.
     - name: Ping MySQL via the configured login path
       ansible.builtin.command:
-        cmd: "mysqladmin --login-path={{ db_login_path }} ping"
+        cmd: "mysqladmin --login-path={{ db_login_path }} --socket={{ db_mysql_socket }} ping"
       become: true
       become_user: "{{ adm_username }}"
       become_flags: "-H"

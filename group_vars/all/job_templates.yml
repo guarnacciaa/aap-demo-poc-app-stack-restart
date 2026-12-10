@@ -57,6 +57,8 @@ controller_templates:
       appstack_int_db_service_name: "{{ appstack_int_db_service_name }}"
       appstack_ext_db_service_name: "{{ appstack_ext_db_service_name }}"
       appstack_login_path_by_host: "{{ appstack_login_path_by_host }}"
+      appstack_mysql_socket: "{{ appstack_mysql_socket }}"
+      appstack_mysql_socket_by_host: "{{ appstack_mysql_socket_by_host }}"
     state: present
 
   - name: "Healthcheck - Vertical Application Stack"
@@ -106,6 +108,8 @@ controller_templates:
       appstack_int_db_service_name: "{{ appstack_int_db_service_name }}"
       appstack_ext_db_service_name: "{{ appstack_ext_db_service_name }}"
       appstack_login_path_by_host: "{{ appstack_login_path_by_host }}"
+      appstack_mysql_socket: "{{ appstack_mysql_socket }}"
+      appstack_mysql_socket_by_host: "{{ appstack_mysql_socket_by_host }}"
     state: present
 
   - name: "Preflight - Connectivity"
@@ -194,4 +198,6 @@ controller_templates:
     extra_vars:
       adm_username: "{{ adm_username }}"
       appstack_login_path_by_host: "{{ appstack_login_path_by_host }}"
+      appstack_mysql_socket: "{{ appstack_mysql_socket }}"
+      appstack_mysql_socket_by_host: "{{ appstack_mysql_socket_by_host }}"
     state: present

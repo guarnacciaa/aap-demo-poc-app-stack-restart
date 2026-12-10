@@ -76,7 +76,7 @@
 - name: Set root password from temporary install password when present
   ansible.builtin.shell: |
     set -o pipefail
-    if mysql -uroot -p'{{ appstack_db_root_password }}' -e "SELECT 1;" >/dev/null 2>&1; then
+    if mysql --socket={{ db_mysql_socket }} -uroot -p'{{ appstack_db_root_password }}' -e "SELECT 1;" >/dev/null 2>&1; then
       echo OK
     else
       TEMP=$(grep 'temporary password' /var/log/mysqld.log 2>/dev/null | tail -1 | awk '{print $NF}')
@@ -87,7 +87,7 @@
         echo "ERROR: cannot authenticate as root with the vault password, and no temporary password was found in /var/log/mysqld.log or journalctl -u mysqld. Likely leftover /var/lib/mysql from a previous failed install. Stop mysqld, run teardown 02 (wipes datadir+log) or: rm -rf /var/lib/mysql /var/log/mysqld.log /etc/my.cnf; then re-run Setup 03." >&2
         exit 1
       fi
-      mysql -uroot -p"${TEMP}" --connect-expired-password -e \
+      mysql --socket={{ db_mysql_socket }} -uroot -p"${TEMP}" --connect-expired-password -e \
         "ALTER USER 'root'@'localhost' IDENTIFIED BY '{{ appstack_db_root_password }}';" && echo CHANGED
     fi
   args:
@@ -107,7 +107,7 @@
 - name: Create the replication user on every companion
   ansible.builtin.shell: |
     set -o pipefail
-    mysql -uroot -p'{{ appstack_db_root_password }}' <<SQL
+    mysql --socket={{ db_mysql_socket }} -uroot -p'{{ appstack_db_root_password }}' <<SQL
     CREATE USER IF NOT EXISTS '{{ appstack_db_repl_user }}'@'%'
       IDENTIFIED BY '{{ appstack_db_repl_password }}';
     ALTER USER '{{ appstack_db_repl_user }}'@'%'
@@ -136,7 +136,7 @@
 - name: Configure circular GTID replication to the peer companion
   ansible.builtin.shell: |
     set -o pipefail
-    mysql -uroot -p'{{ appstack_db_root_password }}' <<SQL
+    mysql --socket={{ db_mysql_socket }} -uroot -p'{{ appstack_db_root_password }}' <<SQL
     STOP REPLICA;
     CHANGE REPLICATION SOURCE TO
       SOURCE_HOST='{{ appstack_peer_ip }}',
@@ -157,7 +157,7 @@
 - name: Wait until replica IO and SQL threads report Yes
   ansible.builtin.shell: |
     set -o pipefail
-    mysql -uroot -p'{{ appstack_db_root_password }}' -e "SHOW REPLICA STATUS\G"
+    mysql --socket={{ db_mysql_socket }} -uroot -p'{{ appstack_db_root_password }}' -e "SHOW REPLICA STATUS\G"
   args:
     executable: /bin/bash
   register: _companion_replica_status
