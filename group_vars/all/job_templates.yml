@@ -13,6 +13,10 @@ controller_templates:
     inventory: "{{ demo_inventory_name }}"
     project: "{{ demo_project_name }}"
     playbook: playbooks/demo/vertical_stack_restart.yml
+    # Play becomes root so mysql reads /root/.mylogin.cnf. Leave this off:
+    # a credential Privilege Escalation Username is passed as --become-user
+    # and would override the play.
+    become_enabled: false
     credentials:
       - "ADM Account - Vertical Stack Restart"
     labels:
@@ -45,13 +49,12 @@ controller_templates:
           required: true
     # demo_variables.yml never reaches the execution node's Git-synced
     # checkout (it is gitignored); bake the CasC-apply-time values in here.
-    # adm_username is required so login-path tasks can become_user the ADM
-    # account that owns ~/.mylogin.cnf (see db_companion_restart verify).
-    # INT/EXT DB unit names are both baked; the role resolves db_service_name
-    # from the survey's target_vertical at runtime.
+    # appstack_login_path_user is the MySQL account passed as --user. It is
+    # not the SSH user. INT/EXT DB unit names are both baked; the role
+    # resolves db_service_name from the survey's target_vertical at runtime.
     extra_vars:
       demo_no_log: "{{ demo_no_log }}"
-      adm_username: "{{ adm_username }}"
+      appstack_login_path_user: "{{ appstack_login_path_user }}"
       appstack_health_check_path: "{{ appstack_health_check_path }}"
       appstack_services: "{{ appstack_services }}"
       appstack_int_db_service_name: "{{ appstack_int_db_service_name }}"
@@ -66,6 +69,10 @@ controller_templates:
     inventory: "{{ demo_inventory_name }}"
     project: "{{ demo_project_name }}"
     playbook: playbooks/healthcheck/vertical_stack.yml
+    # Play becomes root so mysql reads /root/.mylogin.cnf. Leave this off:
+    # a credential Privilege Escalation Username is passed as --become-user
+    # and would override the play.
+    become_enabled: false
     credentials:
       - "ADM Account - Vertical Stack Restart"
     labels:
@@ -102,7 +109,7 @@ controller_templates:
     # checkout (it is gitignored); bake the CasC-apply-time values in here.
     extra_vars:
       demo_no_log: "{{ demo_no_log }}"
-      adm_username: "{{ adm_username }}"
+      appstack_login_path_user: "{{ appstack_login_path_user }}"
       appstack_health_check_path: "{{ appstack_health_check_path }}"
       appstack_services: "{{ appstack_services }}"
       appstack_int_db_service_name: "{{ appstack_int_db_service_name }}"
@@ -173,6 +180,10 @@ controller_templates:
     inventory: "{{ demo_inventory_name }}"
     project: "{{ demo_project_name }}"
     playbook: playbooks/preflight/login_path.yml
+    # Play becomes root so mysql reads /root/.mylogin.cnf. Leave this off:
+    # a credential Privilege Escalation Username is passed as --become-user
+    # and would override the play.
+    become_enabled: false
     credentials:
       - "ADM Account - Vertical Stack Restart"
     labels:
@@ -194,9 +205,9 @@ controller_templates:
           type: "multiplechoice"
           choices: [ext, int]
           required: true
-    # adm_username required for become_user when reading ~/.mylogin.cnf.
+    # appstack_login_path_user is the MySQL account passed as --user.
     extra_vars:
-      adm_username: "{{ adm_username }}"
+      appstack_login_path_user: "{{ appstack_login_path_user }}"
       appstack_login_path_by_host: "{{ appstack_login_path_by_host }}"
       appstack_mysql_socket: "{{ appstack_mysql_socket }}"
       appstack_mysql_socket_by_host: "{{ appstack_mysql_socket_by_host }}"

@@ -9,24 +9,20 @@
 # only way to honor the existing login-path convention without
 # asking them to also create and maintain an AAP-managed DB credential.
 
-# Setup writes ~/.mylogin.cnf as the ADM OS account (become_user:
-# adm_username, become_flags: -H). Play-level become: true escalates to
-# root; become: false alone is not enough when ansible_user is root or
-# when AAP privilege-escalation defaults leave HOME=/root -- mysql then
-# falls back to root@localhost with no password (ERROR 1045). Match the
-# setup role: become_user ADM with -H so ~/.mylogin.cnf is readable.
-# adm_username must be present (job template extra_vars when launched
-# from AAP; demo_variables.yml for standalone CLI).
+# .mylogin.cnf is in /root. Stay root for the client: a become_user equal
+# to the SSH user skips sudo and misses the file. --user is the MySQL
+# account (appstack_login_path_user), not the Unix account. Without
+# --user, a missed login-path falls back to the Unix account with no
+# password (ERROR 1045, "using password: NO").
 #
 # Also require "mysqld is alive" in stdout: mysqladmin ping can return
 # rc 0 on Access denied because a server error packet still proves the
-# daemon is up (false positive that previously masked the HOME mismatch).
+# daemon is up.
 - name: Wait for the login-path connection to accept queries
   ansible.builtin.command:
-    cmd: "mysqladmin --login-path={{ db_login_path }} --socket={{ db_mysql_socket }} ping"
+    cmd: "mysqladmin --login-path={{ db_login_path }} --user={{ appstack_login_path_user }} --socket={{ db_mysql_socket }} ping"
   become: true
-  become_user: "{{ adm_username }}"
-  become_flags: "-H"
+  become_user: root
   register: db_ping
   until:
     - db_ping.rc == 0
@@ -46,11 +42,10 @@
 - name: Read replication status via the configured login path
   ansible.builtin.command:
     cmd: >-
-          mysql --login-path={{ db_login_path }} --socket={{ db_mysql_socket }}
+          mysql --login-path={{ db_login_path }} --user={{ appstack_login_path_user }} --socket={{ db_mysql_socket }}
           -e "SHOW REPLICA STATUS\G"
   become: true
-  become_user: "{{ adm_username }}"
-  become_flags: "-H"
+  become_user: root
   register: db_replica_status
   changed_when: false
   tags: [db, verify]

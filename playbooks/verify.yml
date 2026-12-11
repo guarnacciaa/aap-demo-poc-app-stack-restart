@@ -18,6 +18,8 @@
         that:
           - adm_username is defined
           - adm_username != "CHANGE_ME_ADM_USERNAME"
+          - appstack_login_path_user is defined
+          - appstack_login_path_user != "CHANGE_ME_MYSQL_USER"
           - demo_manage_infrastructure is defined
           # ADM Machine credential: password (default) or SSH private key.
           - >-
@@ -26,19 +28,10 @@
                 and (vault_adm_ssh_private_key | string | trim) != ''
                 and ('CHANGE_ME' not in (vault_adm_ssh_private_key | string)))
         fail_msg: >-
-          Set adm_username and demo_manage_infrastructure in
+          Set adm_username, appstack_login_path_user (MySQL account, not the
+          SSH user), and demo_manage_infrastructure in
           demo_variables.yml, and vault_adm_password (default) or
           vault_adm_ssh_private_key in vault.yml, before verification.
-
-    - name: Assert lab/dev secrets when managing infrastructure
-      ansible.builtin.assert:
-        that:
-          - appstack_db_root_password is defined
-          - appstack_db_root_password != "CHANGE_ME"
-        fail_msg: >-
-          Lab/dev mode requires appstack DB vault secrets. Set
-          demo_manage_infrastructure to false for customer/PoC mode.
-      when: demo_manage_infrastructure | default(true) | bool
 
     - name: Assert appstack_hosts map is present
       ansible.builtin.assert:
@@ -132,14 +125,14 @@
     - name: Check replication status via the configured login path
       # SHOW REPLICA STATUS is the MySQL 8.0.22+ documented terminology --
       # see roles/db_companion_restart/tasks/verify_replication.yml for the
-      # citation. become_user ADM + -H so mysql reads ADM ~/.mylogin.cnf.
+      # citation. The client runs as root so it reads /root/.mylogin.cnf.
+      # --user is the MySQL account (appstack_login_path_user).
       ansible.builtin.command:
         cmd: >-
-          mysql --login-path={{ db_login_path }} --socket={{ db_mysql_socket }}
+          mysql --login-path={{ db_login_path }} --user={{ appstack_login_path_user }} --socket={{ db_mysql_socket }}
           -e "SHOW REPLICA STATUS\G"
       become: true
-      become_user: "{{ adm_username }}"
-      become_flags: "-H"
+      become_user: root
       register: db_replica_status
       changed_when: false
 

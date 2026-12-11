@@ -18,7 +18,9 @@ A passing run asserts, for the selected site/vertical:
 - The local application health endpoint (`/health`) returns HTTP 200.
 - `mysqld` is `running` on every db host.
 - `SHOW REPLICA STATUS` reports `Replica_IO_Running: Yes` and
-  `Replica_SQL_Running: Yes`.
+  `Replica_SQL_Running: Yes`. The client runs as root and passes
+  `--user` (`appstack_login_path_user`, the MySQL account, not the SSH user)
+  so it reads `/root/.mylogin.cnf`.
 
 ## Restart methodology: full OS reboot on both tiers
 
@@ -58,8 +60,8 @@ over their indicative, as-given commands.
 | App service state | `systemctl status nginx php-fpm` on the app host | Both `active (running)` |
 | App health endpoint | `curl -f http://localhost/health` on the app host | HTTP 200 |
 | DB service state | `systemctl status mysqld` on the db host | `active (running)` |
-| Replication health | `mysql --login-path=<host-minus-number> --socket=<appstack_mysql_socket> -e "SHOW REPLICA STATUS\G"` on the db host | `Replica_IO_Running: Yes`, `Replica_SQL_Running: Yes` |
-| Login path reachability | `mysqladmin --login-path=<host-minus-number> --socket=<appstack_mysql_socket> ping` on the db host | `mysqld is alive` |
+| Replication health | `mysql --login-path=<host-minus-number> --user=<appstack_login_path_user> --socket=<appstack_mysql_socket> -e "SHOW REPLICA STATUS\G"` as root on the db host | `Replica_IO_Running: Yes`, `Replica_SQL_Running: Yes` |
+| Login path reachability | `mysqladmin --login-path=<host-minus-number> --user=<appstack_login_path_user> --socket=<appstack_mysql_socket> ping` as root on the db host | `mysqld is alive` |
 
 ## References
 
@@ -67,6 +69,9 @@ over their indicative, as-given commands.
   support `--login-path`, which is why this artifact uses the CLI directly
   for every DB check -- see
   `roles/db_companion_restart/tasks/verify_replication.yml`).
+  `mysql`/`mysqladmin --login-path=... --user=<appstack_login_path_user> --socket=...`
+  runs as root so it reads `/root/.mylogin.cnf`. `--user` is the MySQL
+  account and is independent of `adm_username`.
 - [[host-configuration-patterns]] -- service management and handler
   conventions this artifact follows (with the documented handler
   exception for the deliberate stop/start maintenance sequence).

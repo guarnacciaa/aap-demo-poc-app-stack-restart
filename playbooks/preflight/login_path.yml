@@ -4,13 +4,26 @@
 # host in the selected site/vertical, before a restart is attempted.
 # Strictly read-only.
 #
+# .mylogin.cnf lives in /root, not in the ADM SSH user's home. Become
+# root so the client reads that file. become_user must not be
+# ansible_user: Ansible skips sudo when become_user equals the SSH user,
+# HOME stays the ADM home, and the login-path is missed (ERROR 1045,
+# "using password: NO").
+#
 # --socket is explicit (appstack_mysql_socket_by_host, else
 # appstack_mysql_socket). A [client] socket in the host my.cnf would
 # otherwise win and mysqladmin tries a path mysqld is not listening on.
+#
+# --user is appstack_login_path_user, the MySQL account. It is not
+# adm_username. Without --user, a missed login-path makes the client
+# fall back to the Unix account with no password (ERROR 1045, "using
+# password: NO"). Command-line --user overrides the user stored in the
+# login-path; the password still comes from .mylogin.cnf.
 ---
 - name: "Preflight: MySQL login path"
   hosts: "{{ target_site }}_{{ target_vertical }}_db"
   become: true
+  become_user: root
   gather_facts: false
   collections:
     - ansible.builtin
@@ -27,16 +40,9 @@
          ) }}
 
   tasks:
-    # ~/.mylogin.cnf lives in the ADM account home (see
-    # roles/appstack_login_path). Match that become_user/-H pair; become:
-    # false is not enough when ansible_user is root or HOME stays /root.
-    # adm_username comes from job template extra_vars under AAP.
     - name: Ping MySQL via the configured login path
       ansible.builtin.command:
-        cmd: "mysqladmin --login-path={{ db_login_path }} --socket={{ db_mysql_socket }} ping"
-      become: true
-      become_user: "{{ adm_username }}"
-      become_flags: "-H"
+        cmd: "mysqladmin --login-path={{ db_login_path }} --user={{ appstack_login_path_user }} --socket={{ db_mysql_socket }} ping"
       register: appstack_login_path_ping
       changed_when: false
       failed_when: "'mysqld is alive' not in appstack_login_path_ping.stdout"

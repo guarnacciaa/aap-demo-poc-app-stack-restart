@@ -12,7 +12,7 @@ companion -- orchestrated end to end from Ansible Automation Platform.
 
 > Fill `appstack_hosts` and the
 > [configuration checklist](docs/setup.md#configuration-checklist)
-> (ADM username and related variables) in `demo_variables.yml` before any
+> (ADM username, MySQL login-path account, and related variables) in `demo_variables.yml` before any
 > live run.
 
 ## How to run the demo
@@ -185,9 +185,9 @@ See [docs/procedures.md](docs/procedures.md).
 | `Setup - Install DB Companions` stuck on `Replica_IO_Running: Connecting` | MySQL 8 `caching_sha2_password` without public key, firewall/bind-address, or peer `repl` user not ready yet | Ensure Setup 01 opened 3306; role now sets `bind-address=0.0.0.0`, `GET_SOURCE_PUBLIC_KEY=1`, and a short connect retry — re-run Setup 03 after project sync |
 | `Setup - Install DB Companions` fails with "no temporary password found" | Leftover `/var/lib/mysql` after a failed/partial install; reinstall did not re-init root | Run `playbooks/teardown/02_teardown_db.yml` with `demo_teardown_confirm=true` (wipes datadir + log), then re-run Setup 03 |
 | `Setup - Install DB Companions` fails set-root-password with `ERROR 1819` | Vault DB password does not meet Percona 8 `validate_password` MEDIUM policy | Use length >= 8 with mixed case, a digit, and a special character |
-| `Setup - Configure Login Path` hangs or times out on Write the ADM login-path | `mysql_config_editor --password` reads `/dev/tty`, so shell pipes/`expect` under AAP never see the prompt | Sync project (role now uses `ansible.builtin.expect` + `python3-pexpect` so the child gets a controlling TTY), re-run Setup 04 |
-| `db_companion_restart` / healthcheck fails with `Access denied for user 'root'@'localhost' (using password: NO)` on `--login-path` | Task ran as root so `~/.mylogin.cnf` (owned by ADM) was not read; or `adm_username` missing from JT `extra_vars` | Sync project, re-run `aap_config.yml` so JT `extra_vars` include `adm_username`, confirm `mysql_config_editor print --login-path=<name>` as the ADM user |
-| `db_companion_restart` fails on `mysqladmin --login-path=...` | Login-path file missing/misnamed for the automation account on that host | Confirm `mysql_config_editor list` on the host shows a login-path matching the hostname minus its trailing number |
+| `Setup - Configure Login Path` hangs or times out on Write the root login-path | `mysql_config_editor --password` reads `/dev/tty`, so shell pipes/`expect` under AAP never see the prompt | Sync project (role now uses `ansible.builtin.expect` + `python3-pexpect` so the child gets a controlling TTY), re-run Setup 04 |
+| `Access denied for user 'root'@'localhost' (using password: NO)` | `mysql` did not read `/root/.mylogin.cnf`. The client ran as the SSH user, or that file has no password for `appstack_login_path_user` | MySQL tasks become `root` and pass `--user`. Re-sync the project, set `appstack_login_path_user`, re-run `aap_config.yml`, then re-run the job. In lab, re-run Setup - Configure Login Path so the file is written under `/root` |
+| `db_companion_restart` fails on `mysqladmin --login-path=...` | Login-path missing or misnamed in `/root/.mylogin.cnf` | As root, confirm `mysql_config_editor list` shows a login-path matching the hostname minus its trailing number, and that `appstack_login_path_user` is the MySQL account stored there |
 | `mysqladmin` / `mysql` fails with `Can't connect to local MySQL server through socket` | The client picked up a `[client]` socket from the host `my.cnf` (or a login-path) that is not the socket `mysqld` is listening on | Set `appstack_mysql_socket` (or `appstack_mysql_socket_by_host` for one DB FQDN) to the socket that exists on the host, re-run `aap_config.yml`, then re-run the job. Every client call passes `--socket` so the host `my.cnf` cannot override it |
 | Replication assertion fails after restart | DB host took longer than `db_check_retries x db_check_delay` to catch up after rebooting | Increase `db_check_retries`/`db_check_delay` in `roles/db_companion_restart/defaults/main.yml` |
 | `wait_for_connection` times out after the DB host's reboot trigger | DB host took longer than `db_reboot_timeout` to come back, or the reboot trigger never fired | Increase `db_reboot_timeout` in `roles/db_companion_restart/defaults/main.yml`; confirm the ADM account can run `shutdown -r now` with sudo |

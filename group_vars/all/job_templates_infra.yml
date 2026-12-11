@@ -115,6 +115,10 @@ controller_templates_infra:
     inventory: "{{ demo_inventory_name }}"
     project: "{{ demo_project_name }}"
     playbook: playbooks/setup/04_configure_login_path.yml
+    # The role writes /root/.mylogin.cnf. Leave privilege escalation off:
+    # a credential Privilege Escalation Username is passed as --become-user
+    # and would override the task.
+    become_enabled: false
     credentials:
       - "ADM Account - Vertical Stack Restart"
     labels:

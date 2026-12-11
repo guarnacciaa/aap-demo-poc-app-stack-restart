@@ -3,8 +3,10 @@
 # live in appstack_login_path_by_host (demo_variables.yml); otherwise short
 # hostname with trailing digits stripped (e.g. "pa-ext-db1.example.com"
 # -> "pa-ext-db"). No AAP-managed DB credential is needed: the login-path
-# file (~/.mylogin.cnf from mysql_config_editor) is assumed already
-# present for the account automation connects as.
+# file (/root/.mylogin.cnf from mysql_config_editor) is assumed already
+# present. mysql/mysqladmin pass --user={{ appstack_login_path_user }}
+# (the MySQL account, required from demo_variables.yml / job template
+# extra_vars; not adm_username). The client runs as root.
 #
 # When this role is included with apply.delegate_to from an app host
 # (vertical_stack_restart.yml), inventory_hostname stays the app host --
@@ -26,11 +28,6 @@ db_mysql_socket: >-
        inventory_hostname,
        appstack_mysql_socket | default('/var/lib/mysql/mysql.sock')
      ) }}
-
-# OS account that owns ~/.mylogin.cnf (written by appstack_login_path).
-# Required by verify_replication.yml become_user; bake into JT extra_vars
-# when this role runs under AAP (demo_variables.yml is gitignored).
-# adm_username: set via play/extra_vars (no role default -- fail closed)
 
 # systemd unit for Percona Server on DB companions (omit ".service").
 # Per-vertical overrides live in demo_variables.yml; both are baked into

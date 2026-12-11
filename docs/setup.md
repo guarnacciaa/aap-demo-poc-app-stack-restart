@@ -21,7 +21,7 @@
 |---|---|---|
 | nginx, PHP-FPM | Installed by `Setup - Install Nginx PHP` | Pre-existing |
 | Percona Server (db companion) | Installed by `Setup - Install DB Companions` | Pre-existing |
-| `mysql_config_editor` login-path | Created by `Setup - Configure Login Path` | Pre-existing |
+| `mysql_config_editor` login-path under `/root/.mylogin.cnf` for `appstack_login_path_user` | Created by `Setup - Configure Login Path` | Pre-existing |
 | `/health` HTTP endpoint | Deployed with lab nginx config | Pre-existing |
 | RHEL base OS, SSH, sudo | Operator provides BYO VMs | Operator provides |
 
@@ -53,8 +53,9 @@ edit it by hand).
 | 6 | Host FQDNs (`appstack_hosts`, lab needs `pa.ext`) | `demo_variables.yml` | Always |
 | 7 | Health-check path | `appstack_health_check_path` (default `/health`) | Always |
 | 8 | DB companion systemd unit (INT / EXT) | `appstack_int_db_service_name`, `appstack_ext_db_service_name` | Always (default `mysqld`) |
-| 9 | Login-path name overrides (optional) | `appstack_login_path_by_host` (FQDN → name; empty = hostname convention) | Always |
-| 10 | MySQL client socket | `appstack_mysql_socket` (environment default) and optional `appstack_mysql_socket_by_host` (DB FQDN → path; empty = the default) | Always |
+| 9 | MySQL account for `mysql` / `mysqladmin` | `appstack_login_path_user` (not `adm_username`) | Always |
+| 10 | Login-path name overrides (optional) | `appstack_login_path_by_host` (FQDN → name; empty = hostname convention) | Always |
+| 11 | MySQL client socket | `appstack_mysql_socket` (environment default) and optional `appstack_mysql_socket_by_host` (DB FQDN → path; empty = the default) | Always |
 
 ## Installing dependencies
 
@@ -74,6 +75,7 @@ cp group_vars/all/demo_variables.yml.example group_vars/all/demo_variables.yml
 ansible-vault encrypt vault.yml
 
 # Edit demo_variables.yml: aap_hostname, demo_project_scm_url, adm_username,
+# appstack_login_path_user (MySQL account, not the SSH user),
 # demo_manage_infrastructure, appstack_hosts (lab: fill pa.ext FQDNs), and
 # appstack_int_db_service_name / appstack_ext_db_service_name when INT and
 # EXT use different MySQL systemd units, appstack_login_path_by_host
@@ -100,7 +102,10 @@ scenario flags in `job_templates*.yml`).
 
 Customer/PoC note: when `demo_manage_infrastructure` is `false`, omit the
 `[LAB/DEV ONLY]` vault secrets; CasC will not publish setup/teardown
-templates.
+templates. `aap_config.yml` does not fail if those three keys are still
+`CHANGE_ME` or omitted. Lab setup is different: fill them and re-run
+`aap_config.yml` before `WF - Lab Environment Setup`, because that apply
+copies the passwords into the Setup job templates.
 
 ## Applying Configuration as Code
 

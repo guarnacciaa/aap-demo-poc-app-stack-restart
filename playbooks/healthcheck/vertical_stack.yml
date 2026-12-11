@@ -94,13 +94,13 @@
         - healthcheck
         - db
 
-    # Match roles/appstack_login_path: ~/.mylogin.cnf is owned by ADM.
+    # .mylogin.cnf is in /root. --user is the MySQL account
+    # (appstack_login_path_user), not the Unix account.
     - name: Ping MySQL via the configured login path
       ansible.builtin.command:
-        cmd: "mysqladmin --login-path={{ db_login_path }} --socket={{ db_mysql_socket }} ping"
+        cmd: "mysqladmin --login-path={{ db_login_path }} --user={{ appstack_login_path_user }} --socket={{ db_mysql_socket }} ping"
       become: true
-      become_user: "{{ adm_username }}"
-      become_flags: "-H"
+      become_user: root
       register: healthcheck_db_ping
       changed_when: false
       failed_when: "'mysqld is alive' not in healthcheck_db_ping.stdout"
@@ -111,11 +111,10 @@
     - name: Read replication status via the configured login path
       ansible.builtin.command:
         cmd: >-
-          mysql --login-path={{ db_login_path }} --socket={{ db_mysql_socket }}
+          mysql --login-path={{ db_login_path }} --user={{ appstack_login_path_user }} --socket={{ db_mysql_socket }}
           -e "SHOW REPLICA STATUS\G"
       become: true
-      become_user: "{{ adm_username }}"
-      become_flags: "-H"
+      become_user: root
       register: healthcheck_replica_status
       changed_when: false
       tags:

@@ -1,6 +1,8 @@
 ---
-# Create a MySQL account for the ADM automation user and store credentials
-# in a mysql_config_editor login-path matching the preflight convention.
+# Create the MySQL account appstack_login_path_user (not the SSH user
+# adm_username) and store its password in a mysql_config_editor login-path
+# owned by root (/root/.mylogin.cnf), which is what preflight and restart
+# read.
 #
 # mysql_config_editor set --password calls get_tty_password(), which reads
 # /dev/tty (the session controlling terminal) — not the pty pair that a
@@ -35,19 +37,18 @@
   tags:
     - appstack_login_path
 
-- name: Remove any existing ADM login-path before rewriting it
+- name: Remove any previous root login-path entry
   ansible.builtin.command:
     cmd: "mysql_config_editor remove --login-path={{ appstack_login_path_name }}"
   become: true
-  become_user: "{{ adm_username | default('root') }}"
-  become_flags: "-H"
+  become_user: root
   register: _login_path_remove
   changed_when: _login_path_remove.rc == 0
   failed_when: false
   tags:
     - appstack_login_path
 
-- name: Write the ADM login-path for this DB host
+- name: Write the root login-path for this DB host
   ansible.builtin.expect:
     command: >-
       mysql_config_editor set
@@ -60,18 +61,16 @@
       (?i)Enter password: "{{ appstack_login_path_password }}"
     timeout: 30
   become: true
-  become_user: "{{ adm_username | default('root') }}"
-  become_flags: "-H"
+  become_user: root
   no_log: "{{ demo_no_log | default(true) }}"
   tags:
     - appstack_login_path
 
 - name: Verify mysqladmin ping via the new login-path
   ansible.builtin.command:
-    cmd: "mysqladmin --login-path={{ appstack_login_path_name }} --socket={{ db_mysql_socket }} ping"
+    cmd: "mysqladmin --login-path={{ appstack_login_path_name }} --user={{ appstack_login_path_user }} --socket={{ db_mysql_socket }} ping"
   become: true
-  become_user: "{{ adm_username | default('root') }}"
-  become_flags: "-H"
+  become_user: root
   register: _login_path_ping
   changed_when: false
   failed_when: "'mysqld is alive' not in _login_path_ping.stdout"

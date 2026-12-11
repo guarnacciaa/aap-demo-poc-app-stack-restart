@@ -27,6 +27,8 @@
           - aap_password is defined
           - adm_username is defined
           - adm_username != "CHANGE_ME_ADM_USERNAME"
+          - appstack_login_path_user is defined
+          - appstack_login_path_user != "CHANGE_ME_MYSQL_USER"
           - demo_manage_infrastructure is defined
           # ADM Machine credential: password (default) or SSH private key.
           - >-
@@ -35,25 +37,23 @@
                 and (vault_adm_ssh_private_key | string | trim) != ''
                 and ('CHANGE_ME' not in (vault_adm_ssh_private_key | string)))
         fail_msg: >-
-          Configure aap_hostname, demo_project_scm_url, and adm_username in
+          Configure aap_hostname, demo_project_scm_url, adm_username, and
+          appstack_login_path_user (MySQL account, not the SSH user) in
           demo_variables.yml, and controller credentials plus ADM password
           (vault_adm_password, default) or SSH key (vault_adm_ssh_private_key)
           in vault.yml, before running CasC.
 
-    - name: Validate lab/dev-only secrets when managing infrastructure
-      ansible.builtin.assert:
-        that:
-          - vault_appstack_db_root_password is defined
-          - vault_appstack_db_root_password != "CHANGE_ME"
-          - vault_appstack_db_repl_password is defined
-          - vault_appstack_db_repl_password != "CHANGE_ME"
-          - vault_appstack_login_path_password is defined
-          - vault_appstack_login_path_password != "CHANGE_ME"
-        fail_msg: >-
-          Lab/dev mode requires appstack DB vault secrets. Set
-          demo_manage_infrastructure to false for customer/PoC mode against
-          pre-existing infrastructure.
-      when: demo_manage_infrastructure | default(true) | bool
+    # Lab DB passwords (vault_appstack_db_root_password,
+    # vault_appstack_db_repl_password, vault_appstack_login_path_password)
+    # are not validated here. Scenario and preflight playbooks never read
+    # them. Setup job templates bake whatever is in vault at apply time;
+    # leave CHANGE_ME (or omit the keys) for customer/PoC. Fill them and
+    # re-run this playbook before launching lab setup.
+    - name: Resolve optional lab DB passwords for setup template extra_vars
+      ansible.builtin.set_fact:
+        appstack_db_root_password: "{{ vault_appstack_db_root_password | default('CHANGE_ME', true) }}"
+        appstack_db_repl_password: "{{ vault_appstack_db_repl_password | default('CHANGE_ME', true) }}"
+        appstack_login_path_password: "{{ vault_appstack_login_path_password | default('CHANGE_ME', true) }}"
 
     - name: Validate appstack_hosts map is present
       ansible.builtin.assert:

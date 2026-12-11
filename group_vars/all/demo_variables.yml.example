@@ -33,7 +33,10 @@ demo_manage_infrastructure: true
 controller_username: "{{ vault_controller_username }}"
 controller_password: "{{ vault_controller_password }}"
 
-# [LAB/DEV ONLY]
+# [LAB/DEV ONLY] -- setup playbooks only. aap_config.yml does not require
+# these vault keys; missing keys resolve to CHANGE_ME for that play so
+# customer/PoC CasC still applies. CLI lab setup still reads the mapping
+# below and needs real values in vault.yml.
 appstack_db_root_password: "{{ vault_appstack_db_root_password }}"
 appstack_db_repl_password: "{{ vault_appstack_db_repl_password }}"
 appstack_login_path_password: "{{ vault_appstack_login_path_password }}"
@@ -187,14 +190,22 @@ appstack_mysql_socket_by_host: {}
 #   pa-ext-db1.example.com: /var/lib/mysql/mysql-example.sock
 #   pa-int-db1.example.com: /var/lib/mysql/mysql.sock
 
+# [ALWAYS REQUIRED]
+# MySQL account for mysql/mysqladmin (--user). This is not the SSH user
+# (adm_username). The password comes from root's mysql_config_editor
+# login-path (/root/.mylogin.cnf). The client passes --user so a missed
+# login-path does not fall back to the Unix account (ERROR 1045, "using
+# password: NO"). Lab setup creates this account (password:
+# vault_appstack_login_path_password) and writes the file as root.
+# Customer/PoC: the account must already exist and /root/.mylogin.cnf
+# must store its password. Re-run aap_config.yml after changing it; in
+# lab also re-run Setup - Configure Login Path so .mylogin.cnf is rewritten.
+appstack_login_path_user: CHANGE_ME_MYSQL_USER
+
 # ----------------------------------------------------------------------------
 # Setup variables (playbooks/setup/) -- [LAB/DEV ONLY]
 # ----------------------------------------------------------------------------
 appstack_db_repl_user: repl
-# MySQL account stored in the login-path (defaults to the same name as the
-# OS ADM account so operators only track one identity). Not the OS user
-# itself — become_user for writing ~/.mylogin.cnf is adm_username.
-appstack_login_path_user: "{{ adm_username }}"
 appstack_web_root: /usr/share/nginx/html
 appstack_firewall_ports:
   - 80/tcp

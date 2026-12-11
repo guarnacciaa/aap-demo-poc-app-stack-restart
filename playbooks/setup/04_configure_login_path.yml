@@ -1,7 +1,9 @@
-# Description: Lab setup step 04 -- create ADM MySQL login-path on DB
-# companions so preflight and restart playbooks can authenticate.
+# Description: Lab setup step 04 -- create the MySQL account
+# appstack_login_path_user (not the SSH user adm_username) on the DB
+# companions, then write the mysql_config_editor login-path under
+# /root/.mylogin.cnf so preflight and restart playbooks can authenticate.
 ---
-- name: Configure MySQL login-path on DB companions
+- name: Configure MySQL login-path for root on DB companions
   hosts: "{{ target_site }}_{{ target_vertical }}_db"
   become: true
   gather_facts: false
